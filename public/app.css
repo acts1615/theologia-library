@@ -445,3 +445,5 @@ body.pane .toasts{z-index:300}
 .adhoc-bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46vw}
 
 .tmp-menu{position:fixed;z-index:9999;background:var(--card);border:1px solid var(--line-strong);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.18);padding:4px}.tmp-menu button{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;padding:6px 12px;border-radius:6px;cursor:pointer}.tmp-menu button:hover{background:var(--line)}
+
+.brand[data-act=go-home]{cursor:pointer}.brand[data-act=go-home]:hover b{text-decoration:underline}

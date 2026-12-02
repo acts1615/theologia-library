@@ -90,7 +90,7 @@ function renderShell() {
   $('#app').innerHTML = `
   <div class="shell">
     <aside class="side">
-      <div class="brand"><div class="brand-mark">T</div><div><b>Theologia Library</b><small>개인 신학 서재 <span class="ver" title="앱 버전">ver${esc((S.settings && S.settings.version) || '')}</span></small></div></div>
+      <div class="brand" data-act="go-home" title="첫 화면으로" role="button" tabindex="0"><div class="brand-mark">T</div><div><b>Theologia Library</b><small>개인 신학 서재 <span class="ver" title="앱 버전">ver${esc((S.settings && S.settings.version) || '')}</span></small></div></div>
       <div class="side-scroll" id="side"></div>
       <div class="side-foot">
         <button class="btn primary" data-act="add-folder">＋ 폴더 연결</button>
@@ -850,6 +850,12 @@ document.addEventListener('click', async (e) => {
     case 'side-toggle': setSide(!S.sideOff); break;
     case 'pick-file': { const i = $('#home-pick'); if (i) i.click(); break; }
     case 'read-recent': { const f = fileById(v); if (f && window.TLReader) { const w = work(f.workId); if (w && w.temp) showAdhocBar(w); window.TLReader.open({ fileId: v }); } break; }
+    case 'go-home': {
+      if (window.TLReader && window.TLReader.isOpen()) window.TLReader.close(true);
+      S.q = ''; S.tq = ''; S.kind = ''; S.category = ''; S.bible = ''; S.open = null; S.nav = 'home'; S.limit = 120; S.checked && S.checked.clear && S.checked.clear();
+      if (S.mode === 'text') setMode('meta'); else { const q = $('#q'); if (q) q.value = ''; }
+      renderAll(); renderSide(); window.scrollTo(0, 0); break;
+    }
     case 'nav': S.nav = v; S.category = ''; S.bible = ''; S.limit = 120; renderList(); renderSide(); break;
     case 'kind': S.kind = S.kind === v ? '' : v; S.limit = 120; renderList(); renderSide(); break;
     case 'cat': S.category = v; S.nav = 'all'; S.bible = ''; S.limit = 120; renderList(); renderSide(); break;
