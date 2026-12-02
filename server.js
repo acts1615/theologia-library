@@ -76,6 +76,8 @@ function createServer({ publicDir, dataDir, settingsDirs = [], restart = null })
   const indexer = require('./indexsvc.js').createIndexer({ store, search, dataDir, publicDir });
   indexer.kick(45000);
   const hl = require('./highlights.js').createHighlights({ dataDir, store });
+  const pruneTemp = () => { try { store.pruneTemp(7, (id) => hl.countFile(id) > 0); } catch {} };
+  pruneTemp(); setInterval(pruneTemp, 6 * 36e5).unref();
   const indexHtml = path.join(publicDir, 'index.html');
   async function autofillOne(wid, force) {
     const w = store.workById(wid); if (!w) return { status: 'missing' };
@@ -179,6 +181,15 @@ function createServer({ publicDir, dataDir, settingsDirs = [], restart = null })
         if (!st.isFile()) return sendJson(res, 400, { error: '파일이 아닙니다.' });
         const f = store.addAdhoc(fp, st);
         return sendJson(res, 200, { fileId: f.id, workId: f.workId, library: store.snapshot() });
+      }
+      if (p === '/api/library/adhoc/remove' && m === 'POST') {
+        const b = await readBody(req);
+        const wid = String(b.workId || ''); const fids = store.filesOfWork(wid).map((f) => f.id);
+        const hn = fids.reduce((n, id) => n + hl.countFile(id), 0);
+        if (hn && b.withHighlights !== true) return sendJson(res, 409, { error: '형광펜이 있습니다.', highlights: hn });
+        if (!store.removeAdhoc(wid)) return sendJson(res, 404, { error: '임시 작품이 아닙니다.' });
+        fids.forEach((id) => hl.removeFile(id));
+        return sendJson(res, 200, store.snapshot());
       }
       if (p === '/api/library/adhoc/keep' && m === 'POST') {
         const b = await readBody(req);

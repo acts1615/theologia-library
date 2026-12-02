@@ -1023,7 +1023,7 @@ function renderHome() {
     const rt = (() => { const fs_ = filesOf(w).filter((f) => !f.missing); if (!fs_.length) return null; const rf = fs_.filter((f) => f.lastReadAt).sort((a, b) => String(b.lastReadAt).localeCompare(String(a.lastReadAt)))[0]; return rf || fs_[0]; })();
     if (!rt) return '';
     const sub = [kindLab[rt.kind] || 'PDF', rt.lastPage > 0 && rt.kind === 'pdf' ? `p.${rt.lastPage}${rt.pages ? ' / ' + rt.pages : ''}` : '', ago(w.lastReadAt)].filter(Boolean).join(' · ');
-    return `<button class="hm-card" data-act="read-recent" data-v="${esc(rt.id)}"><b>${esc(w.title)}</b><small>${esc(sub)}</small>${w.temp ? '<span class="hm-tmp">임시</span>' : ''}</button>`;
+    return `<button class="hm-card" data-act="read-recent" data-v="${esc(rt.id)}"${w.temp ? ` data-tw="${esc(w.id)}"` : ''}><b>${esc(w.title)}</b><small>${esc(sub)}</small>${w.temp ? '<span class="hm-tmp">임시</span>' : ''}</button>`;
   };
   $('#content').innerHTML = `<div class="home">
     <div class="hm-drop" id="hm-drop"><div class="hm-ic">⇩</div><b>PDF · MD · EPUB 파일을 여기에 끌어다 놓으세요</b>
@@ -1089,4 +1089,31 @@ document.addEventListener('change', async (e) => {
       catch (err) { toast(err.message, true); } finally { busy(''); }
     } }]);
 });
+// 임시 기록 우클릭 → 화면에서 제거 (7일 넘게 안 연 임시 기록은 서버가 알아서 정리한다)
+(function tmpMenu() {
+  const close = () => { const m = $('#tmp-menu'); if (m) m.remove(); };
+  document.addEventListener('click', close); window.addEventListener('blur', close); document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  document.addEventListener('contextmenu', (e) => {
+    const c = e.target.closest && e.target.closest('.hm-card[data-tw]'); if (!c) return;
+    e.preventDefault(); close();
+    const m = document.createElement('div'); m.id = 'tmp-menu'; m.className = 'tmp-menu';
+    m.innerHTML = '<button type="button">화면에서 제거</button>';
+    m.style.left = Math.min(e.clientX, innerWidth - 150) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - 50) + 'px';
+    document.body.appendChild(m);
+    m.firstChild.addEventListener('click', async (ev) => {
+      ev.stopPropagation(); close();
+      const workId = c.dataset.tw;
+      const call = (withHighlights) => fetch('/api/library/adhoc/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ workId, withHighlights }) }).then(async (r) => ({ r, j: await r.json().catch(() => ({})) }));
+      try {
+        let { r, j } = await call(false);
+        if (r.status === 409) {
+          if (!window.confirm(`이 파일에 형광펜이 ${j.highlights}개 있습니다. 제거하면 형광펜도 함께 지워집니다. (원본 파일은 그대로입니다.) 제거할까요?`)) return;
+          ({ r, j } = await call(true));
+        }
+        if (!r.ok) throw new Error(j.error || '제거하지 못했습니다.');
+        hideAdhocBar(); setLib(j); renderAll(); renderSide(); toast('화면에서 제거했습니다. 원본 파일은 그대로입니다.');
+      } catch (er) { toast(er.message, true); }
+    });
+  });
+})();
 })();

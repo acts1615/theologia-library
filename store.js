@@ -254,6 +254,18 @@ function createStore(dataDir) {
       kind: /\.epub$/i.test(fp) ? 'epub' : /\.(?:md|markdown)$/i.test(fp) ? 'md' : 'pdf', pages: /\.(?:epub|md|markdown)$/i.test(fp) ? 1000 : null, lastPage: 0, lastReadAt: null };
     state.files.push(f); touch(); return f;
   }
+  // 임시 작품 정리: 마지막으로 연 지(없으면 등록한 지) 7일이 지난 것. 형광펜이 있는 파일(keep)은 남긴다.
+  function pruneTemp(days, keep) {
+    const lim = Date.now() - (days || 7) * 864e5; let n = 0;
+    for (const w of state.works.filter((x) => x.temp)) {
+      const fs_ = state.files.filter((f) => f.workId === w.id);
+      if (fs_.some((f) => keep && keep(f.id))) continue;
+      const t = fs_.reduce((m, f) => Math.max(m, Date.parse(f.lastReadAt || f.addedAt) || 0), Date.parse(w.lastReadAt) || 0);
+      if (t && t < lim) { deleteWork(w.id); n++; }
+    }
+    return n;
+  }
+  function removeAdhoc(wid) { const w = workById(wid); if (!w || !w.temp) return null; deleteWork(wid); return true; }
   function keepAdhoc(wid) { const w = workById(wid); if (!w) return null; delete w.temp; touch(); return w; }
   function removeFolder(p) {
     state.folders = state.folders.filter((f) => key(f.path) !== key(p));
@@ -358,7 +370,7 @@ function createStore(dataDir) {
   function snapshot() { return { version: VERSION, folders: state.folders, works: state.works, files: state.files }; }
 
   try { splitVolumes(); } catch {}
-  return { addAdhoc, keepAdhoc, fileById, setFilePages, setFileProgress, setFileMarks, scan, updateWork, mergeWorks, detachFile, moveFile, deleteWork, removeFolder, applyCandidate, fillEmpty, markSkip, classifyAll, confirmClass, filesOfWork, snapshot, raw, restore, flush, workById };
+  return { addAdhoc, keepAdhoc, pruneTemp, removeAdhoc, fileById, setFilePages, setFileProgress, setFileMarks, scan, updateWork, mergeWorks, detachFile, moveFile, deleteWork, removeFolder, applyCandidate, fillEmpty, markSkip, classifyAll, confirmClass, filesOfWork, snapshot, raw, restore, flush, workById };
 }
 
 module.exports = { createStore };

@@ -42,6 +42,8 @@ function createHighlights({ dataDir, store }) {
     touch(); return view(it);
   }
   function remove(id) { const n = state.items.length; state.items = state.items.filter((x) => x.id !== id); if (state.items.length !== n) touch(); return { ok: true }; }
+  const countFile = (fileId) => state.items.reduce((n, x) => n + (x.fileId === fileId ? 1 : 0), 0);
+  function removeFile(fileId) { const n = state.items.length; state.items = state.items.filter((x) => x.fileId !== fileId); if (state.items.length !== n) touch(); }
   const forFile = (fileId) => state.items.filter((x) => x.fileId === fileId).map(view);
   function all({ q, color, fileId } = {}) {
     const terms = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -49,7 +51,7 @@ function createHighlights({ dataDir, store }) {
     if (terms.length) out = out.filter((x) => { const hay = `${x.text} ${x.note} ${x.title} ${x.author}`.toLowerCase(); return terms.every((t) => hay.includes(t)); });
     return out.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).map(view);
   }
-  return { add, update, remove, forFile, all, flush, COLORS };
+  return { add, update, remove, countFile, removeFile, forFile, all, flush, COLORS };
 }
 
 module.exports = { createHighlights };
