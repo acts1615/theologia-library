@@ -428,3 +428,18 @@ body.pane .toasts{z-index:300}
 
 /* ---------- 교리·신조 ---------- */
 #doc-ov{position:fixed;inset:0;z-index:170;background:var(--paper,#fbf9f3);display:flex;flex-direction:column}
+
+.home{max-width:880px;margin:0 auto;padding:28px 20px 40px}
+.hm-drop{border:2px dashed var(--line-strong);border-radius:14px;padding:34px 20px;text-align:center;background:var(--card)}
+.hm-drop b{display:block;font-size:17px;margin:6px 0}.hm-drop p{color:var(--muted);margin:0 0 12px;font-size:13.5px}.hm-ic{font-size:30px;color:var(--muted)}
+.hm-hint{color:var(--muted);font-size:13px;margin:14px 2px 0}
+.hm-h{margin:26px 0 10px;font-size:15px}
+.hm-recent{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.hm-card{position:relative;text-align:left;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:3px;color:inherit;font:inherit}
+.hm-card:hover{border-color:var(--olive)}.hm-card b{font-size:14px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.hm-card small{color:var(--muted);font-size:12px}
+.hm-tmp{position:absolute;top:8px;right:8px;font-size:11px;background:var(--olive);color:#fff;border-radius:8px;padding:0 6px}
+.hm-all{margin-top:24px;text-align:center}
+.drop-ov{position:fixed;inset:0;z-index:99999;background:rgba(30,30,30,.55);display:flex;align-items:center;justify-content:center;color:#fff;font-size:22px;text-align:center;pointer-events:none}
+.drop-ov[hidden]{display:none}.drop-ov div{border:3px dashed #fff;border-radius:18px;padding:40px 60px}.drop-ov small{display:block;font-size:14px;margin-top:6px;opacity:.85}
+.adhoc-bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9999;background:var(--card);border:1px solid var(--line-strong);border-radius:22px;padding:6px 8px 6px 16px;display:flex;align-items:center;gap:10px;box-shadow:0 4px 18px rgba(0,0,0,.18);font-size:13px;max-width:90vw}
+.adhoc-bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46vw}

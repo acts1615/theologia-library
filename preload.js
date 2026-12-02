@@ -1,9 +1,11 @@
 'use strict';
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 // 화면(프론트엔드)이 호출하는 데스크톱 연동 API
 contextBridge.exposeInMainWorld('theologiaDesktop', {
   platform: process.platform,
+  // 끌어다 놓은 파일의 실제 경로
+  pathOf: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } },
   // 폴더 선택 창 → 하위 폴더까지 PDF를 찾아 { canceled, folder, files:[{path,name,size,modifiedAt}] }
   selectPdfFolder: () => ipcRenderer.invoke('theologia:select-pdf-folder'),
   // 폴더만 고르기(노트 폴더용) → { canceled, folder }

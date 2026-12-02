@@ -171,6 +171,20 @@ function createServer({ publicDir, dataDir, settingsDirs = [], restart = null })
         store.removeFolder(b.path);
         return sendJson(res, 200, store.snapshot());
       }
+      if (p === '/api/library/adhoc' && m === 'POST') {
+        const b = await readBody(req);
+        const fp = typeof b.path === 'string' ? b.path : '';
+        if (!/\.(?:pdf|epub|md|markdown)$/i.test(fp)) return sendJson(res, 400, { error: 'PDF·EPUB·MD 파일만 열 수 있습니다.' });
+        let st; try { st = await fs.promises.stat(fp); } catch { return sendJson(res, 404, { error: '파일을 찾을 수 없습니다.' }); }
+        if (!st.isFile()) return sendJson(res, 400, { error: '파일이 아닙니다.' });
+        const f = store.addAdhoc(fp, st);
+        return sendJson(res, 200, { fileId: f.id, workId: f.workId, library: store.snapshot() });
+      }
+      if (p === '/api/library/adhoc/keep' && m === 'POST') {
+        const b = await readBody(req);
+        if (!store.keepAdhoc(String(b.workId || ''))) return sendJson(res, 404, { error: '작품이 없습니다.' });
+        return sendJson(res, 200, store.snapshot());
+      }
       if (p === '/api/library/works/merge' && m === 'POST') {
         const b = await readBody(req);
         if (!Array.isArray(b.ids) || typeof b.into !== 'string') return sendJson(res, 400, { error: 'ids와 into가 필요합니다.' });

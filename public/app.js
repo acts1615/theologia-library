@@ -9,7 +9,7 @@ const TONES = ['olive', 'rust', 'navy', 'plum', 'sand', 'char', 'blue', 'teal'];
 const S = {
   lib: { folders: [], works: [], files: [] }, ref: { bibleBooks: [], categories: [] }, settings: {},
   sideOff: (() => { try { return localStorage.getItem('tl.sideOff') === '1'; } catch (e) { return false; } })(),
-  nav: 'all', kind: '', category: '', bible: '', bibleOpen: {}, q: '', sort: 'read', mode: 'meta', tq: '', tscope: 'filter', tRan: false, noText: null, view: (() => { try { return localStorage.getItem('tl.view') || 'card'; } catch (e) { return 'card'; } })(), open: null, checked: new Set(), limit: 120,
+  nav: 'home', kind: '', category: '', bible: '', bibleOpen: {}, q: '', sort: 'read', mode: 'meta', tq: '', tscope: 'filter', tRan: false, noText: null, view: (() => { try { return localStorage.getItem('tl.view') || 'card'; } catch (e) { return 'card'; } })(), open: null, checked: new Set(), limit: 120,
   busy: '', refreshing: false, saveState: '',
 };
 let filesBy = new Map(); // workId -> files[]
@@ -39,7 +39,7 @@ function reindex() {
   if (S.open && !S.lib.works.some((w) => w.id === S.open)) S.open = null;
   for (const id of [...S.checked]) if (!S.lib.works.some((w) => w.id === id)) S.checked.delete(id);
 }
-const work = (id) => S.lib.works.find((w) => w.id === id);
+const work = (id) => S.lib.works.find((w) => w.id === id) || (S.tmpWorks || []).find((w) => w.id === id);
 const PAPER_CATS = new Set(['학위 논문', '신학 논문']);
 const kindOf = (w) => (w.kind === '논문' || w.kind === '책') ? w.kind : (PAPER_CATS.has(w.category) ? '논문' : '책');
 const catsOf = (w) => [...new Set([w.category, ...(w.categories || [])].filter(Boolean))];
@@ -47,7 +47,7 @@ const filesOf = (w) => filesBy.get(w.id) || [];
 const hasMissing = (w) => filesOf(w).some((f) => f.missing);
 const needsCheck = (w) => w.review || hasMissing(w);
 
-function setLib(lib) { S.lib = lib; reindex(); }
+function setLib(lib) { S.tmpWorks = lib.works.filter((w) => w.temp); S.lib = { ...lib, works: lib.works.filter((w) => !w.temp) }; reindex(); }
 
 // ---------- 필터/정렬 ----------
 function visibleWorks(noQ) {
@@ -157,7 +157,7 @@ function renderSide() {
   $('#side').innerHTML = `
     ${S.refreshing ? '<div class="busy"><i class="dot"></i>폴더 갱신 중…</div>' : ''}
     <h6>서재</h6>
-    ${nav('all', '전체 문헌', cnt.all)}${nav('readlist', '★ 읽기 목록', cnt.readlist)}${nav('reading', '읽는 중', cnt.reading)}${nav('unread', '읽을 예정', cnt.unread)}${nav('finished', '완독', cnt.finished)}${nav('review', '확인 필요', cnt.review, true)}
+    <button class="nav ${S.nav === 'home' && !S.category && !S.kind && !S.bible ? 'on' : ''}" data-act="nav" data-v="home"><span>⌂ 홈</span></button>${nav('all', '전체 문헌', cnt.all)}${nav('readlist', '★ 읽기 목록', cnt.readlist)}${nav('reading', '읽는 중', cnt.reading)}${nav('unread', '읽을 예정', cnt.unread)}${nav('finished', '완독', cnt.finished)}${nav('review', '확인 필요', cnt.review, true)}
     <h6>노트</h6>${S.settings && S.settings.notesDir ? '<button class="nav" data-act="note-search"><span>✎ 노트 검색</span></button>' : ''}<button class="nav" data-act="bible-note"><span>✎ 성경 노트</span></button><button class="nav" data-act="hl-all"><span>▰ 형광펜 모아보기</span></button>
     <h6>종류</h6>
     <button class="nav ${S.kind === '책' ? 'on' : ''}" data-act="kind" data-v="책"><span>📚 책</span><span class="n">${num(kcnt['책'])}</span></button><button class="nav ${S.kind === '논문' ? 'on' : ''}" data-act="kind" data-v="논문"><span>📄 논문</span><span class="n">${num(kcnt['논문'])}</span></button>
@@ -262,6 +262,7 @@ function renderList() {
   if (window.TLSearch) window.TLSearch.unmount();
   const list = visibleWorks();
   $('#count').textContent = `${num(list.length)} / ${num(S.lib.works.length)}`;
+  if (isHome()) { $('#selbar').hidden = true; $('#count').textContent = ''; renderHome(); return; }
   const sb = $('#selbar');
   if (S.checked.size) {
     sb.hidden = false;
@@ -847,6 +848,8 @@ document.addEventListener('click', async (e) => {
   if (act === 'check') { e.stopPropagation(); v && (t.checked ? S.checked.add(v) : S.checked.delete(v)); renderList(); return; }
   switch (act) {
     case 'side-toggle': setSide(!S.sideOff); break;
+    case 'pick-file': { const i = $('#home-pick'); if (i) i.click(); break; }
+    case 'read-recent': { const f = fileById(v); if (f && window.TLReader) { const w = work(f.workId); if (w && w.temp) showAdhocBar(w); window.TLReader.open({ fileId: v }); } break; }
     case 'nav': S.nav = v; S.category = ''; S.bible = ''; S.limit = 120; renderList(); renderSide(); break;
     case 'kind': S.kind = S.kind === v ? '' : v; S.limit = 120; renderList(); renderSide(); break;
     case 'cat': S.category = v; S.nav = 'all'; S.bible = ''; S.limit = 120; renderList(); renderSide(); break;
@@ -945,7 +948,7 @@ window.TL = {
   api, esc, D, work, filesOf, fileById, toast,
   applyRecord(out) {
     if (!out || !out.work) return;
-    const i = S.lib.works.findIndex((w) => w.id === out.work.id); if (i >= 0) S.lib.works[i] = out.work;
+    const i = S.lib.works.findIndex((w) => w.id === out.work.id); if (i >= 0) S.lib.works[i] = out.work; else { const t = (S.tmpWorks || []).findIndex((w) => w.id === out.work.id); if (t >= 0) S.tmpWorks[t] = out.work; }
     if (out.file) { const j = S.lib.files.findIndex((f) => f.id === out.file.id); if (j >= 0) S.lib.files[j] = out.file; }
     reindex();
     if (window.TLReader && window.TLReader.isOpen()) return;
@@ -1007,6 +1010,69 @@ document.addEventListener('click', async (e) => {
   setTimeout(loadSearchStatus, 1500);
   setTimeout(() => checkUpdate(false, true), 4000);
   syncFill().then(() => { if (fillJob.running && !fillPoll) fillPoll = setInterval(() => syncFill(), 2500); });
+})();
+
+
+// ---------- 첫 화면(홈)과 파일 끌어다 놓기 ----------
+const EXT_OK = /\.(?:pdf|epub|md|markdown)$/i;
+const isHome = () => S.nav === 'home' && !S.q.trim() && !S.kind && !S.category && !S.bible;
+function renderHome() {
+  const all = [...S.lib.works, ...(S.tmpWorks || [])].filter((w) => w.lastReadAt).sort((a, b) => String(b.lastReadAt).localeCompare(String(a.lastReadAt))).slice(0, 8);
+  const kindLab = { pdf: 'PDF', epub: 'EPUB', md: 'MD' };
+  const card = (w) => {
+    const rt = (() => { const fs_ = filesOf(w).filter((f) => !f.missing); if (!fs_.length) return null; const rf = fs_.filter((f) => f.lastReadAt).sort((a, b) => String(b.lastReadAt).localeCompare(String(a.lastReadAt)))[0]; return rf || fs_[0]; })();
+    if (!rt) return '';
+    const sub = [kindLab[rt.kind] || 'PDF', rt.lastPage > 0 && rt.kind === 'pdf' ? `p.${rt.lastPage}${rt.pages ? ' / ' + rt.pages : ''}` : '', ago(w.lastReadAt)].filter(Boolean).join(' · ');
+    return `<button class="hm-card" data-act="read-recent" data-v="${esc(rt.id)}"><b>${esc(w.title)}</b><small>${esc(sub)}</small>${w.temp ? '<span class="hm-tmp">임시</span>' : ''}</button>`;
+  };
+  $('#content').innerHTML = `<div class="home">
+    <div class="hm-drop" id="hm-drop"><div class="hm-ic">⇩</div><b>PDF · MD · EPUB 파일을 여기에 끌어다 놓으세요</b>
+      <p>서재에 있는 파일이면 서재의 것으로, 없으면 임시로 열어 읽습니다. 화면 어디에 놓아도 됩니다.</p>
+      <button class="btn" data-act="pick-file">파일 고르기…</button><input type="file" id="home-pick" multiple accept=".pdf,.epub,.md,.markdown" hidden /></div>
+    <p class="hm-hint">위 검색창에서 제목·저자·파일명을 찾거나, 위 ‘본문’ 탭으로 책 속 내용을 찾을 수 있습니다.</p>
+    ${all.length ? `<h3 class="hm-h">이어 읽기</h3><div class="hm-recent">${all.map(card).join('')}</div>` : ''}
+    <div class="hm-all">${S.lib.works.length ? `<button class="btn" data-act="nav" data-v="all">서재 전체 보기 (${num(S.lib.works.length)}권)</button>` : `<p class="hm-hint">서재가 비어 있습니다. 책이 들어 있는 폴더를 연결하면 PDF·EPUB·MD를 모두 찾아 올려 줍니다.</p>${D ? '<button class="btn primary" data-act="add-folder">＋ 폴더 연결</button>' : ''}`}</div></div>`;
+  const pick = $('#home-pick'); if (pick) pick.addEventListener('change', (e) => { const fl = [...e.target.files]; e.target.value = ''; openDropped(fl); });
+}
+let adhocTimer = null;
+function hideAdhocBar() { const b = $('#adhoc-bar'); if (b) b.remove(); clearInterval(adhocTimer); adhocTimer = null; }
+function showAdhocBar(w) {
+  hideAdhocBar();
+  const b = document.createElement('div'); b.id = 'adhoc-bar'; b.className = 'adhoc-bar';
+  b.innerHTML = `<span>임시로 열림 — ${esc(w.title)}</span><button class="btn sm primary" data-ad="keep">서재에 추가</button><button class="icon-btn" data-ad="x" aria-label="닫기">✕</button>`;
+  document.body.appendChild(b);
+  b.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-ad]'); if (!t) return;
+    if (t.dataset.ad === 'x') { hideAdhocBar(); return; }
+    try { setLib(await api('/api/library/adhoc/keep', 'POST', { workId: w.id })); toast('서재에 추가했습니다. 파일은 원래 위치에 그대로 있습니다.'); renderSide(); } catch (er) { toast(er.message, true); }
+    hideAdhocBar();
+  });
+  adhocTimer = setInterval(() => { if (!(window.TLReader && window.TLReader.isOpen())) hideAdhocBar(); }, 1000);
+}
+async function openDropped(files) {
+  if (!D || !D.pathOf) { toast('파일 끌어다 놓기는 데스크톱 앱에서만 쓸 수 있습니다.', true); return; }
+  const paths = [...files].map((f) => D.pathOf(f)).filter(Boolean);
+  const ok = paths.filter((p) => EXT_OK.test(p));
+  if (!ok.length) { toast('PDF·EPUB·MD 파일만 열 수 있습니다.', true); return; }
+  let first = null;
+  for (const p of ok) {
+    try { const r = await api('/api/library/adhoc', 'POST', { path: p }); setLib(r.library); if (!first) first = r; }
+    catch (e) { toast(e.message, true); }
+  }
+  if (!first) return;
+  renderList(); renderSide();
+  const w = work(first.workId); if (w && w.temp) showAdhocBar(w); else hideAdhocBar();
+  if (window.TLReader) await window.TLReader.open({ fileId: first.fileId });
+  if (ok.length > 1) toast(`${ok.length}개 중 첫 파일을 열었습니다. 나머지는 홈의 ‘이어 읽기’에서 열 수 있습니다.`);
+}
+(function dropInit() {
+  let depth = 0; const ov = document.createElement('div'); ov.id = 'drop-ov'; ov.className = 'drop-ov'; ov.hidden = true; ov.innerHTML = '<div><b>놓으면 열립니다</b><small>PDF · MD · EPUB</small></div>';
+  document.body.appendChild(ov);
+  const hasFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+  window.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; ov.hidden = false; });
+  window.addEventListener('dragover', (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  window.addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) ov.hidden = true; });
+  window.addEventListener('drop', (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth = 0; ov.hidden = true; if (e.dataTransfer.files.length) openDropped(e.dataTransfer.files); });
 })();
 
 // ---------- 백업에서 되돌리기 ----------

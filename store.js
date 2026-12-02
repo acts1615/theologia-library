@@ -91,7 +91,7 @@ function createStore(dataDir) {
     for (const f of scanned) {
       const k = key(f.path); seen.add(k);
       const ex = byPath.get(k);
-      if (ex) { ex.size = f.size; ex.modifiedAt = f.modifiedAt; ex.missing = false; ex.path = f.path; }
+      if (ex) { ex.size = f.size; ex.modifiedAt = f.modifiedAt; ex.missing = false; ex.path = f.path; const tw = state.works.find((x) => x.id === ex.workId); if (tw && tw.temp) delete tw.temp; }
       else fresh.push(f);
     }
     let missing = 0;
@@ -244,6 +244,17 @@ function createStore(dataDir) {
     state.works = state.works.filter((w) => w.id !== id);
     touch();
   }
+  // 끌어다 놓은 파일을 임시로 열기: 서재 목록에는 보이지 않는 작품(temp)으로 등록한다. '서재에 추가'를 누르면 일반 작품이 된다.
+  function addAdhoc(fp, st) {
+    const k = key(fp); const ex = state.files.find((f) => key(f.path) === k);
+    if (ex) { ex.missing = false; touch(); return ex; }
+    const name = path.basename(fp);
+    const w = newWork(stem(name), null, { temp: true });
+    const f = { id: nid('f'), workId: w.id, path: fp, name, size: st.size, modifiedAt: st.mtime ? new Date(st.mtime).toISOString() : null, partNumber: null, missing: false, addedAt: new Date().toISOString(),
+      kind: /\.epub$/i.test(fp) ? 'epub' : /\.(?:md|markdown)$/i.test(fp) ? 'md' : 'pdf', pages: /\.(?:epub|md|markdown)$/i.test(fp) ? 1000 : null, lastPage: 0, lastReadAt: null };
+    state.files.push(f); touch(); return f;
+  }
+  function keepAdhoc(wid) { const w = workById(wid); if (!w) return null; delete w.temp; touch(); return w; }
   function removeFolder(p) {
     state.folders = state.folders.filter((f) => key(f.path) !== key(p));
     const gone = state.files.filter((f) => isUnder(f.path, p));
@@ -347,7 +358,7 @@ function createStore(dataDir) {
   function snapshot() { return { version: VERSION, folders: state.folders, works: state.works, files: state.files }; }
 
   try { splitVolumes(); } catch {}
-  return { fileById, setFilePages, setFileProgress, setFileMarks, scan, updateWork, mergeWorks, detachFile, moveFile, deleteWork, removeFolder, applyCandidate, fillEmpty, markSkip, classifyAll, confirmClass, filesOfWork, snapshot, raw, restore, flush, workById };
+  return { addAdhoc, keepAdhoc, fileById, setFilePages, setFileProgress, setFileMarks, scan, updateWork, mergeWorks, detachFile, moveFile, deleteWork, removeFolder, applyCandidate, fillEmpty, markSkip, classifyAll, confirmClass, filesOfWork, snapshot, raw, restore, flush, workById };
 }
 
 module.exports = { createStore };
