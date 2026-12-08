@@ -454,3 +454,10 @@ body.pane .toasts{z-index:300}
 .hm-quote figcaption{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:10px}
 .hm-quote figcaption b{color:inherit;font-weight:600}.hm-qb{display:flex;gap:6px}
 .hm-qn{margin:10px 0 0;font-size:13px;color:var(--muted);white-space:pre-wrap}
+
+.sug{position:absolute;top:calc(100% + 6px);left:0;width:max(100%,380px);z-index:60;background:var(--card);border:1px solid var(--line-strong);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:6px;max-height:70vh;overflow:auto}
+.sg-h{display:flex;justify-content:space-between;align-items:center;padding:8px 10px 4px;font-size:12px;color:var(--muted)}
+.sg-h button{border:0;background:none;color:var(--muted);font:inherit;cursor:pointer}.sg-h button:hover{color:var(--olive)}
+.sg-i{display:flex;justify-content:space-between;align-items:baseline;gap:10px;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;padding:7px 10px;border-radius:8px;cursor:pointer}
+.sg-i:hover{background:var(--line)}.sg-i b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sg-i small{color:var(--muted);font-size:12px;white-space:nowrap}
+.sg-f{border-top:1px solid var(--line);margin-top:4px;padding-top:4px}.sg-f button{width:100%;border:0;background:none;color:var(--olive);font:inherit;font-size:13px;padding:8px;cursor:pointer;border-radius:8px}.sg-f button:hover{background:var(--line)}

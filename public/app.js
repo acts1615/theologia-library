@@ -115,8 +115,10 @@ function renderShell() {
     </section>
     <aside class="drawer" id="drawer" hidden></aside>
   </div>`;
-  $('#q').addEventListener('input', (e) => { if (S.mode === 'text') { S.tq = e.target.value; return; } S.q = e.target.value; S.limit = 120; renderList(); });
-  $('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter' && S.mode === 'text') { e.preventDefault(); runText(true); } });
+  $('#q').addEventListener('input', (e) => { if (S.mode === 'text') { S.tq = e.target.value; return; } sugInput(e.target.value); });
+  $('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (S.mode === 'text') runText(true); else commitQuery($('#q').value); } else if (e.key === 'Escape') hideSug(); });
+  $('#q').addEventListener('focus', () => { if (S.mode !== 'text') drawSug($('#q').value); });
+  $('#q').addEventListener('blur', () => setTimeout(hideSug, 150));
   $('#scope').addEventListener('change', (e) => { S.tscope = e.target.value; if (S.tq) runText(true); });
   $('#sort').addEventListener('change', (e) => { S.sort = e.target.value; renderList(); });
   setSide(S.sideOff);
@@ -234,7 +236,7 @@ function renderScopeSelect() {
   el.value = [...el.options].some((o) => o.value === S.tscope) ? S.tscope : 'filter'; if (el.value !== S.tscope) S.tscope = el.value;
 }
 function setMode(m) {
-  S.mode = m; const q = $('#q');
+  S.mode = m; hideSug(); const q = $('#q');
   document.body.classList.toggle('tmode', m === 'text');
   q.value = m === 'text' ? S.tq : S.q;
   q.placeholder = m === 'text' ? '본문 검색 — 낱말 · "문구" · 롬 8:28 · A OR B · -제외   (Enter)' : '제목·저자·파일명·태그 검색   ( / )';
@@ -857,7 +859,7 @@ document.addEventListener('click', async (e) => {
     case 'read-recent': { const f = fileById(v); if (f && window.TLReader) { const w = work(f.workId); if (w && w.temp) showAdhocBar(w); window.TLReader.open({ fileId: v }); } break; }
     case 'go-home': {
       if (window.TLReader && window.TLReader.isOpen()) window.TLReader.close(true);
-      S.q = ''; S.tq = ''; S.kind = ''; S.category = ''; S.bible = ''; S.open = null; S.nav = 'home'; S.limit = 120; S.checked && S.checked.clear && S.checked.clear();
+      S.q = ''; S.qd = ''; S.tq = ''; S.kind = ''; S.category = ''; S.bible = ''; S.open = null; S.nav = 'home'; S.limit = 120; S.checked && S.checked.clear && S.checked.clear();
       if (S.mode === 'text') setMode('meta'); else { const q = $('#q'); if (q) q.value = ''; }
       renderAll(); renderSide(); window.scrollTo(0, 0); break;
     }
@@ -1023,6 +1025,50 @@ document.addEventListener('click', async (e) => {
   syncFill().then(() => { if (fillJob.running && !fillPoll) fillPoll = setInterval(() => syncFill(), 2500); });
 })();
 
+
+// ---------- 검색창 드롭다운: 홈에서는 글자를 칠 때 아래에 추천만 뜨고, Enter나 ‘전체 검색 결과’를 눌러야 목록으로 넘어간다 ----------
+const RQ_KEY = 'tl.recentQ';
+const recentQ = () => { try { const a = JSON.parse(localStorage.getItem(RQ_KEY) || '[]'); return Array.isArray(a) ? a.filter((x) => typeof x === 'string').slice(0, 8) : []; } catch { return []; } };
+const saveRecentQ = (a) => { try { localStorage.setItem(RQ_KEY, JSON.stringify(a.slice(0, 8))); } catch {} };
+function pushRecentQ(v) { v = String(v || '').trim(); if (!v) return; saveRecentQ([v, ...recentQ().filter((x) => x !== v)]); }
+let sugT = 0;
+function hideSug() { const b = $('#sug'); if (b) b.remove(); clearTimeout(sugT); }
+function sugInput(v) {
+  if (isHome()) { S.qd = v; } else { S.q = v; S.qd = ''; S.limit = 120; renderList(); }
+  clearTimeout(sugT); sugT = setTimeout(() => drawSug(v), 100);
+}
+function commitQuery(v) {
+  v = String(v || ''); S.q = v; S.qd = ''; S.limit = 120; if (v.trim()) pushRecentQ(v);
+  const q = $('#q'); if (q) q.value = v; hideSug(); renderList(); renderSide();
+}
+function drawSug(v) {
+  if (S.mode === 'text') { hideSug(); return; }
+  const host = $('.search'); if (!host) return;
+  let box = $('#sug'); if (!box) { box = document.createElement('div'); box.id = 'sug'; box.className = 'sug'; host.appendChild(box); box.addEventListener('mousedown', (e) => e.preventDefault()); }
+  const toks = String(v || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!toks.length) {
+    const r = recentQ(); if (!r.length) { hideSug(); return; }
+    box.innerHTML = `<div class="sg-h"><span>최근 검색어</span><button type="button" data-sg="clear">모두 지우기</button></div>${r.map((x) => `<button type="button" class="sg-i" data-sg="q" data-v="${esc(x)}">${esc(x)}</button>`).join('')}`;
+  } else {
+    const has = (t) => toks.every((k) => String(t || '').toLowerCase().includes(k));
+    const works = S.lib.works; const tit = []; const au = new Map();
+    for (const w of works) {
+      if (tit.length < 4 && has(w.title)) tit.push(w);
+      if (w.author) for (const a of String(w.author).split(/\s*[,/·]\s*/)) { if (a && has(a)) au.set(a, (au.get(a) || 0) + 1); }
+    }
+    const aus = [...au.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const sv = S.q; S.q = v; const n = visibleWorks().length; S.q = sv;
+    box.innerHTML = (tit.length ? `<div class="sg-h"><span>제목</span></div>${tit.map((w) => `<button type="button" class="sg-i" data-act="open" data-v="${esc(w.id)}"><b>${esc(w.title)}</b>${w.author ? `<small>${esc(w.author)}</small>` : ''}</button>`).join('')}` : '')
+      + (aus.length ? `<div class="sg-h"><span>저자</span></div>${aus.map(([a, c]) => `<button type="button" class="sg-i" data-sg="q" data-v="${esc(a)}"><b>${esc(a)}</b><small>${num(c)}권</small></button>`).join('')}` : '')
+      + `<div class="sg-f"><button type="button" data-sg="q" data-v="${esc(v.trim())}">${n ? `전체 검색 결과 보기 (${num(n)}건)` : '찾는 결과가 없습니다 — 그래도 목록에서 보기'}</button></div>`;
+  }
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest && e.target.closest('#sug [data-sg]');
+  if (!t) { if (e.target.closest && e.target.closest('#sug')) setTimeout(hideSug, 0); return; }
+  if (t.dataset.sg === 'clear') { saveRecentQ([]); hideSug(); return; }
+  commitQuery(t.dataset.v);
+});
 
 // ---------- 첫 화면(홈)과 파일 끌어다 놓기 ----------
 const EXT_OK = /\.(?:pdf|epub|md|markdown)$/i;
