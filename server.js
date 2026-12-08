@@ -26,14 +26,29 @@ function readBody(req, limit = 80 * 1024 * 1024) {
   });
 }
 
+// 예스24 Open API 연결 확인: 검색 1건만 불러 키가 통하는지 본다. 키는 응답·로그에 싣지 않는다.
+async function yes24Test(key) {
+  if (!key) return { ok: false, message: '예스24 API 키가 없습니다. 먼저 키를 입력해 주세요.' };
+  try {
+    const r = await fetch((process.env.YES24_API_BASE_URL || 'https://apis.yes24.com') + '/v1/goods/itemList?query=' + encodeURIComponent('성경') + '&pageSize=1', { headers: { 'X-Api-Key': key, Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
+    let j = null; try { j = await r.json(); } catch {}
+    const code = j && j.errorCode;
+    if (r.ok || code === 'SEARCH_001') return { ok: true, message: '연결되었습니다. 키가 정상입니다.' + (j && j.data && j.data.totalCount != null ? ` (시험 검색 결과 ${j.data.totalCount}건)` : '') };
+    if (r.status === 401) return { ok: false, message: code === 'AUTH_001' ? '키가 전달되지 않았습니다.' : '키가 올바르지 않습니다. developers.yes24.com의 API Keys에서 다시 복사해 주세요.' };
+    if (r.status === 429) { const ra = r.headers.get('retry-after'); return { ok: false, message: '호출 한도(초당 5회·하루 5,000회)를 넘었습니다.' + (ra ? ` ${ra}초 뒤에 다시 시도해 주세요.` : ' 잠시 뒤 다시 시도해 주세요.') }; }
+    if (r.status === 502 || r.status === 504) return { ok: false, message: '예스24 서버가 응답하지 않습니다. 잠시 뒤 다시 시도해 주세요.' };
+    return { ok: false, message: `예스24가 ${r.status} 응답을 보냈습니다.${j && j.message ? ' ' + String(j.message).slice(0, 80) : ''}` };
+  } catch (e) { return { ok: false, message: '예스24에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.' }; }
+}
+
 // 서점 API 키: data/settings.json (exe 옆 settings.json 도 읽음)
 function createSettings(dataDir, extraDirs = []) {
   const file = path.join(dataDir, 'settings.json');
-  const KEYS = ['KAKAO_REST_API_KEY', 'SEARCH_INDEX_PATH', 'NL_CERT_KEY', 'NOTES_DIR', 'BIBLE_NOTES_DIR'];
+  const KEYS = ['KAKAO_REST_API_KEY', 'YES24_API_KEY', 'SEARCH_INDEX_PATH', 'NL_CERT_KEY', 'NOTES_DIR', 'BIBLE_NOTES_DIR'];
   const apply = (obj) => { for (const k of KEYS) if (obj && typeof obj[k] === 'string' && obj[k].trim()) process.env[k] = obj[k].trim(); };
   for (const d of [...extraDirs, dataDir]) { try { apply(JSON.parse(fs.readFileSync(path.join(d, 'settings.json'), 'utf8'))); } catch {} }
   return {
-    status: () => ({ dataDir, build: (() => { try { return require('./build.json').build; } catch { return ''; } })(), version: versionOf((() => { try { return require('./build.json').seq; } catch { return 0; } })()), kakao: !!process.env.KAKAO_REST_API_KEY, nl: !!process.env.NL_CERT_KEY, searchIndex: process.env.SEARCH_INDEX_PATH || '', notesDir: process.env.NOTES_DIR || '' }),
+    status: () => ({ dataDir, build: (() => { try { return require('./build.json').build; } catch { return ''; } })(), version: versionOf((() => { try { return require('./build.json').seq; } catch { return 0; } })()), kakao: !!process.env.KAKAO_REST_API_KEY, yes24: !!process.env.YES24_API_KEY, nl: !!process.env.NL_CERT_KEY, searchIndex: process.env.SEARCH_INDEX_PATH || '', notesDir: process.env.NOTES_DIR || '' }),
     save(input) {
       let cur = {}; try { cur = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
       for (const k of KEYS) if (typeof input[k] === 'string') {
@@ -416,6 +431,10 @@ function createServer({ publicDir, dataDir, settingsDirs = [], restart = null })
       if (p === '/api/settings' && m === 'GET') return sendJson(res, 200, settings.status());
       if (p === '/api/settings' && m === 'PUT') { settings.save(await readBody(req)); return sendJson(res, 200, settings.status()); }
 
+      if (p === '/api/yes24/test' && m === 'POST') {
+        const b = await readBody(req); const k = (typeof b.key === 'string' && b.key.trim()) || process.env.YES24_API_KEY || '';
+        return sendJson(res, 200, await yes24Test(k));
+      }
       if (p === '/api/bookstores/search' && m === 'GET') {
         try { return sendJson(res, 200, await L.searchBookstores({ query: Object.fromEntries(url.searchParams) })); }
         catch { return sendJson(res, 502, { query: url.searchParams.get('query') ?? '', candidates: [], errors: ['서점 검색 중 오류가 발생했습니다.'] }); }

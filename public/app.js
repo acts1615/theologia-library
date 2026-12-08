@@ -546,6 +546,8 @@ async function settingsModal() {
     : esc(sx.error === 'index-not-found' ? '아직 연결된 색인이 없습니다. 아래에서 만들거나 위치를 지정해 주세요.' : (sx.error || '연결되지 않음'));
   modal('설정', `<p class="help">카카오(다음) 책 검색 REST API 키입니다. 키가 있으면 제목·저자·출판사·표지를 자동으로 채웁니다. 이 컴퓨터의 앱 폴더(data/settings.json)에만 저장됩니다. 비워 두고 저장하면 키가 지워집니다.</p>
     <div class="field" style="grid-template-columns:110px 1fr"><label>카카오 REST 키</label><input id="k-kakao" type="password" placeholder="${S.settings.kakao ? '설정됨 (바꾸려면 새로 입력)' : '입력하지 않음'}" autocomplete="off"></div>
+    <div class="field" style="grid-template-columns:110px 1fr;margin-top:10px"><label>예스24 API 키</label><input id="k-yes24" type="password" placeholder="${S.settings.yes24 ? '설정됨 (바꾸려면 새로 입력)' : '입력하지 않음'}" autocomplete="off"></div>
+    <p class="help" style="margin:2px 0 0 120px">예스24 Open API 키입니다. developers.yes24.com에 예스24 계정으로 로그인하면 바로 발급됩니다. <button class="btn sm" id="y24-test" type="button">연결 확인</button> <span id="y24-res"></span></p>
     <div class="field" style="grid-template-columns:110px 1fr;margin-top:10px"><label>국립중앙도서관 키</label><input id="k-nl" type="password" placeholder="${S.settings.nl ? '설정됨 (바꾸려면 새로 입력)' : '입력하지 않음 (선택)'}" autocomplete="off"></div>
     <p class="help" style="margin:2px 0 0 120px">ISBN으로 찾을 때 카카오에 없는 책을 국립중앙도서관 ISBN 서지정보로 한 번 더 찾습니다. 키는 nl.go.kr 로그인 후 Open API 인증키 신청에서 받습니다.</p>
     <div class="field" style="grid-template-columns:110px 1fr;margin-top:14px"><label>본문 검색 색인</label><input id="k-index" type="text" value="${esc(S.settings.searchIndex || '')}" placeholder="비워 두면 PDF 폴더 옆 _서재색인을 자동으로 찾습니다"></div>
@@ -566,12 +568,13 @@ ${fillStatsHtml()}
       const body = {}; const k = m.querySelector('#k-kakao').value;
       if (k) body.KAKAO_REST_API_KEY = k;
       const nlk = m.querySelector('#k-nl').value; if (nlk) body.NL_CERT_KEY = nlk;
+      const y24 = m.querySelector('#k-yes24').value; if (y24) body.YES24_API_KEY = y24;
       const ix = m.querySelector('#k-index').value.trim(); const indexChanged = ix !== (S.settings.searchIndex || '');
       if (indexChanged) body.SEARCH_INDEX_PATH = ix;
       const nd = m.querySelector('#k-notes').value.trim(); if (nd !== (S.settings.notesDir || '')) body.NOTES_DIR = nd;
       if (!Object.keys(body).length) return false;
       try { S.settings = await api('/api/settings', 'PUT', body); toast('저장했습니다.'); if (indexChanged) { try { await api('/api/search/reload', 'POST', {}); } catch {} loadSearchStatus(); } if (body.KAKAO_REST_API_KEY) setTimeout(() => autoFillAll(), 300); } catch (e) { toast(e.message, true); return true; }
-    } }], (m) => ixMount(m));
+    } }], (m) => { ixMount(m); const tb = m.querySelector('#y24-test'); if (tb) tb.addEventListener('click', async () => { const out = m.querySelector('#y24-res'); out.textContent = '확인하는 중…'; try { const r = await api('/api/yes24/test', 'POST', { key: m.querySelector('#k-yes24').value }); out.textContent = (r.ok ? '✔ ' : '✖ ') + r.message; out.style.color = r.ok ? '#3d7a3d' : 'var(--danger)'; } catch (e) { out.textContent = '✖ ' + e.message; out.style.color = 'var(--danger)'; } }); });
 }
 
 // ---------- 본문 색인 만들기 (설정 화면) ----------
