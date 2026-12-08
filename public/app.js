@@ -1074,20 +1074,37 @@ document.addEventListener('click', (e) => {
 const EXT_OK = /\.(?:pdf|epub|md|markdown)$/i;
 const isHome = () => S.nav === 'home' && !S.q.trim() && !S.kind && !S.category && !S.bible;
 function renderHome() {
-  const all = [...S.lib.works, ...(S.tmpWorks || [])].filter((w) => w.lastReadAt).sort((a, b) => String(b.lastReadAt).localeCompare(String(a.lastReadAt))).slice(0, 8);
+  const all = [...S.lib.works, ...(S.tmpWorks || [])].filter((w) => w.lastReadAt).sort((a, b) => String(b.lastReadAt).localeCompare(String(a.lastReadAt))).slice(0, 10);
   const kindLab = { pdf: 'PDF', epub: 'EPUB', md: 'MD' };
+  const recentFile = (w) => { const fs_ = filesOf(w).filter((f) => !f.missing); if (!fs_.length) return null; const rf = fs_.filter((f) => f.lastReadAt).sort((a, b) => String(b.lastReadAt).localeCompare(String(a.lastReadAt)))[0]; return rf || fs_[0]; };
+  const progOf = (f) => { // {pct, label} 읽던 위치. 알 수 없으면 null
+    if (!f || !(f.lastPage > 0)) return null;
+    if (f.kind === 'pdf') return { pct: f.pages ? Math.min(100, Math.round((f.lastPage / f.pages) * 100)) : 0, label: `p.${f.lastPage}${f.pages ? ' / ' + f.pages : ''}` };
+    if (f.kind === 'epub' && f.pages) { const p = Math.min(100, Math.round((f.lastPage / f.pages) * 100)); return { pct: p, label: `${p}%` }; }
+    return null;
+  };
+  const big = (w) => {
+    const rt = recentFile(w); if (!rt) return '';
+    const tone = TONES[hash(w.id) % TONES.length]; const img = w.coverUrl && /^(https?:|\/api\/epub\/)/i.test(w.coverUrl); const pr = progOf(rt);
+    return `<div class="hm-now" data-act="read-recent" data-v="${esc(rt.id)}"${w.temp ? ` data-tw="${esc(w.id)}"` : ''} role="button" tabindex="0">
+      <div class="cover t-${tone} ${img ? 'img' : ''}" ${img ? `style="background-image:url('${esc(w.coverUrl)}')"` : ''}><span>${esc(w.title)}</span><i>${kindLab[rt.kind] || 'PDF'}</i></div>
+      <div class="hm-nb"><b>${esc(w.title)}</b>${w.author ? `<small>${esc(w.author)}</small>` : ''}${w.temp ? '<span class="hm-tmp in">임시</span>' : ''}
+        ${pr ? `<div class="hm-pr"><i style="width:${pr.pct}%"></i></div><div class="hm-pm"><span>${esc(pr.label)}</span><span>${pr.pct}%</span></div>` : `<div class="hm-pm"><span>${esc(kindLab[rt.kind] || 'PDF')} · 읽은 위치 기록 없음</span></div>`}
+        <div class="hm-pf"><span>${esc(ago(w.lastReadAt))}</span><span class="btn sm primary">이어 읽기</span></div></div></div>`;
+  };
   const card = (w) => {
-    const rt = (() => { const fs_ = filesOf(w).filter((f) => !f.missing); if (!fs_.length) return null; const rf = fs_.filter((f) => f.lastReadAt).sort((a, b) => String(b.lastReadAt).localeCompare(String(a.lastReadAt)))[0]; return rf || fs_[0]; })();
-    if (!rt) return '';
+    const rt = recentFile(w); if (!rt) return '';
     const sub = [kindLab[rt.kind] || 'PDF', rt.lastPage > 0 && rt.kind === 'pdf' ? `p.${rt.lastPage}${rt.pages ? ' / ' + rt.pages : ''}` : '', ago(w.lastReadAt)].filter(Boolean).join(' · ');
     return `<button class="hm-card" data-act="read-recent" data-v="${esc(rt.id)}"${w.temp ? ` data-tw="${esc(w.id)}"` : ''}><b>${esc(w.title)}</b><small>${esc(sub)}</small>${w.temp ? '<span class="hm-tmp">임시</span>' : ''}</button>`;
   };
+  const nowL = all.slice(0, 2), restL = all.slice(2);
   $('#content').innerHTML = `<div class="home">
     <div class="hm-drop" id="hm-drop"><div class="hm-ic">⇩</div><b>PDF · MD · EPUB 파일을 여기에 끌어다 놓으세요</b>
       <p>서재에 있는 파일이면 서재의 것으로, 없으면 임시로 열어 읽습니다. 화면 어디에 놓아도 됩니다.</p>
       <button class="btn" data-act="pick-file">파일 고르기…</button><input type="file" id="home-pick" multiple accept=".pdf,.epub,.md,.markdown" hidden /></div>
     <p class="hm-hint">위 검색창에서 제목·저자·파일명을 찾거나, 위 ‘본문’ 탭으로 책 속 내용을 찾을 수 있습니다.</p>
-    ${all.length ? `<h3 class="hm-h">이어 읽기</h3><div class="hm-recent">${all.map(card).join('')}</div>` : ''}
+    ${nowL.length ? `<h3 class="hm-h">이어 읽기</h3><div class="hm-nows">${nowL.map(big).join('')}</div>` : ''}
+    ${restL.length ? `<h3 class="hm-h">최근에 연 문서</h3><div class="hm-recent">${restL.map(card).join('')}</div>` : ''}
     <div id="hm-quote"></div>
     <div class="hm-all">${S.lib.works.length ? `<button class="btn" data-act="nav" data-v="all">서재 전체 보기 (${num(S.lib.works.length)}권)</button>` : `<p class="hm-hint">서재가 비어 있습니다. 책이 들어 있는 폴더를 연결하면 PDF·EPUB·MD를 모두 찾아 올려 줍니다.</p>${D ? '<button class="btn primary" data-act="add-folder">＋ 폴더 연결</button>' : ''}`}</div></div>`;
   const pick = $('#home-pick'); if (pick) pick.addEventListener('change', (e) => { const fl = [...e.target.files]; e.target.value = ''; openDropped(fl); });
@@ -1174,7 +1191,7 @@ document.addEventListener('change', async (e) => {
   const close = () => { const m = $('#tmp-menu'); if (m) m.remove(); };
   document.addEventListener('click', close); window.addEventListener('blur', close); document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
   document.addEventListener('contextmenu', (e) => {
-    const c = e.target.closest && e.target.closest('.hm-card[data-tw]'); if (!c) return;
+    const c = e.target.closest && e.target.closest('.hm-card[data-tw], .hm-now[data-tw]'); if (!c) return;
     e.preventDefault(); close();
     const m = document.createElement('div'); m.id = 'tmp-menu'; m.className = 'tmp-menu';
     m.innerHTML = '<button type="button">화면에서 제거</button>';
