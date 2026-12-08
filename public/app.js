@@ -160,7 +160,7 @@ function renderSide() {
     ${S.refreshing ? '<div class="busy"><i class="dot"></i>폴더 갱신 중…</div>' : ''}
     <h6>서재</h6>
     <button class="nav ${S.nav === 'home' && !S.category && !S.kind && !S.bible ? 'on' : ''}" data-act="go-home"><span>⌂ 홈</span></button>${nav('all', '전체 문헌', cnt.all)}${nav('readlist', '★ 읽기 목록', cnt.readlist)}${nav('reading', '읽는 중', cnt.reading)}${nav('unread', '읽을 예정', cnt.unread)}${nav('finished', '완독', cnt.finished)}${nav('review', '확인 필요', cnt.review, true)}
-    <h6>노트</h6>${S.settings && S.settings.notesDir ? '<button class="nav" data-act="note-search"><span>✎ 노트 검색</span></button>' : ''}<button class="nav" data-act="bible-note"><span>✎ 성경 노트</span></button><button class="nav" data-act="hl-all"><span>▰ 형광펜 모아보기</span></button>
+    <h6>노트</h6>${S.settings && S.settings.notesDir ? '<button class="nav" data-act="note-search"><span>✎ 노트 검색</span></button>' : ''}<button class="nav" data-act="bible-note"><span>✎ 성경 노트</span></button><button class="nav" data-act="hl-all"><span>▰ 형광펜 모아보기</span></button><button class="nav ${S.nav === 'log' && !S.category && !S.kind && !S.bible ? 'on' : ''}" data-act="nav" data-v="log"><span>▦ 독서 기록</span></button>
     <h6>종류</h6>
     <button class="nav ${S.kind === '책' ? 'on' : ''}" data-act="kind" data-v="책"><span>📚 책</span><span class="n">${num(kcnt['책'])}</span></button><button class="nav ${S.kind === '논문' ? 'on' : ''}" data-act="kind" data-v="논문"><span>📄 논문</span><span class="n">${num(kcnt['논문'])}</span></button>
     <h6>성경 66권</h6>
@@ -262,6 +262,7 @@ function renderList() {
     return;
   }
   if (window.TLSearch) window.TLSearch.unmount();
+  if (isLog()) { $('#selbar').hidden = true; $('#count').textContent = ''; renderLog(); return; }
   const list = visibleWorks();
   $('#count').textContent = `${num(list.length)} / ${num(S.lib.works.length)}`;
   if (isHome()) { $('#selbar').hidden = true; $('#count').textContent = ''; renderHome(); return; }
@@ -853,6 +854,8 @@ document.addEventListener('click', async (e) => {
   if (act === 'check') { e.stopPropagation(); v && (t.checked ? S.checked.add(v) : S.checked.delete(v)); renderList(); return; }
   switch (act) {
     case 'side-toggle': setSide(!S.sideOff); break;
+    case 'log-day': LG.sel = v; drawLog(); break;
+    case 'log-month': { const t = new Date(); if (v === '0') { LG.month = new Date(t.getFullYear(), t.getMonth(), 1); LG.sel = ymd(t); } else LG.month = new Date(LG.month.getFullYear(), LG.month.getMonth() + Number(v), 1); drawLog(); break; }
     case 'quote-next': Q.k++; drawQuote(); break;
     case 'quote-open': { const f = fileById(v); if (f && window.TLReader) { const w = work(f.workId); if (w && w.temp) showAdhocBar(w); window.TLReader.open({ fileId: v, page: Number(t.dataset.p) || 1 }); } break; }
     case 'pick-file': { const i = $('#home-pick'); if (i) i.click(); break; }
@@ -863,7 +866,7 @@ document.addEventListener('click', async (e) => {
       if (S.mode === 'text') setMode('meta'); else { const q = $('#q'); if (q) q.value = ''; }
       renderAll(); renderSide(); window.scrollTo(0, 0); break;
     }
-    case 'nav': S.nav = v; S.category = ''; S.bible = ''; S.limit = 120; renderList(); renderSide(); break;
+    case 'nav': if (v === 'log') LG.data = null; S.nav = v; S.category = ''; S.bible = ''; S.limit = 120; renderList(); renderSide(); break;
     case 'kind': S.kind = S.kind === v ? '' : v; S.limit = 120; renderList(); renderSide(); break;
     case 'cat': S.category = v; S.nav = 'all'; S.bible = ''; S.limit = 120; renderList(); renderSide(); break;
     case 'bbook': S.bible = S.bible === v ? '' : v; S.nav = 'all'; S.category = ''; S.limit = 120; renderBibleSelect(); renderList(); renderSide(); break;
@@ -1069,6 +1072,85 @@ document.addEventListener('click', (e) => {
   if (t.dataset.sg === 'clear') { saveRecentQ([]); hideSug(); return; }
   commitQuery(t.dataset.v);
 });
+
+// ---------- 독서 기록: 읽은 시간 재기(열려 있고, 창이 보이고, 90초 안에 조작이 있을 때만) ----------
+(function readTracker() {
+  let last = Date.now(), openedId = '', pend = 0;
+  const bump = () => { last = Date.now(); };
+  ['mousemove', 'keydown', 'scroll', 'wheel', 'pointerdown', 'touchstart'].forEach((ev) => window.addEventListener(ev, bump, { passive: true, capture: true }));
+  const cur = () => { try {
+    const m = window.TLMd && window.TLMd.isOpen() && window.TLMd.__state(); if (m && m.file) return m.file.id;
+    const e = window.TLEpub && window.TLEpub.isOpen() && window.TLEpub.__state(); if (e && e.file) return e.file.id;
+    const r = window.TLReader && window.TLReader.__state && window.TLReader.__state(); if (r && r.file) return r.file.id;
+  } catch (er) {} return ''; };
+  const send = (id, secs, ka) => { if (id && secs > 0) api('/api/readlog/tick', 'POST', { fileId: id, secs }, ka).catch(() => {}); };
+  setInterval(() => {
+    const id = cur();
+    if (id !== openedId) { send(openedId, pend); pend = 0; openedId = id; if (id) api('/api/readlog/open', 'POST', { fileId: id }).catch(() => {}); return; }
+    if (!id || document.visibilityState !== 'visible' || !document.hasFocus() || Date.now() - last > 90000) return;
+    pend += 3; if (pend >= 15) { send(id, pend); pend = 0; }
+  }, 3000);
+  window.addEventListener('beforeunload', () => { send(openedId, pend, true); pend = 0; });
+})();
+
+// ---------- 독서 기록 화면: 달력, 통계, 1년 활동 ----------
+const isLog = () => S.nav === 'log' && !S.q.trim() && !S.kind && !S.category && !S.bible;
+const LG = { data: null, month: null, sel: '' };
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const fmtSecs = (n) => { n = Math.round(n || 0); if (n < 60) return `${n}초`; if (n < 3600) return `${Math.round(n / 60)}분`; const h = Math.floor(n / 3600), m = Math.round((n % 3600) / 60); return m ? `${h}시간 ${m}분` : `${h}시간`; };
+async function renderLog() {
+  const box = $('#content'); if (!LG.month) { const t = new Date(); LG.month = new Date(t.getFullYear(), t.getMonth(), 1); LG.sel = ymd(t); }
+  if (!LG.data) { box.innerHTML = '<div class="home"><p class="hm-hint">독서 기록을 불러오는 중…</p></div>'; try { LG.data = (await api('/api/readlog')).days || {}; } catch (e) { box.innerHTML = `<div class="home"><p class="hm-hint">${esc(e.message)}</p></div>`; return; } if (!isLog()) return; }
+  drawLog();
+}
+function drawLog() {
+  const box = $('#content'); if (!box || !isLog()) return;
+  const D = LG.data || {}; const today = new Date(); const ty = today.getFullYear(); const tstr = ymd(today);
+  const days = Object.keys(D).sort();
+  // 통계(올해)
+  const yd = days.filter((d) => d.startsWith(ty + '-'));
+  const ySecs = yd.reduce((a, d) => a + D[d].reduce((x, it) => x + it.secs, 0), 0);
+  const yWorks = new Set(yd.flatMap((d) => D[d].map((it) => it.workId || it.fileId))).size;
+  let streak = 0; { const c = new Date(today); if (!D[ymd(c)]) c.setDate(c.getDate() - 1); while (D[ymd(c)]) { streak++; c.setDate(c.getDate() - 1); } }
+  const stat = (k, v, sub) => `<div class="lg-st"><small>${k}</small><b>${v}</b>${sub ? `<em>${sub}</em>` : ''}</div>`;
+  // 달력
+  const y = LG.month.getFullYear(), m = LG.month.getMonth(); const first = new Date(y, m, 1); const nDays = new Date(y, m + 1, 0).getDate();
+  const cover = (it, cls) => { const tone = TONES[hash(it.workId || it.fileId) % TONES.length]; const img = it.coverUrl && /^(https?:|\/api\/epub\/)/i.test(it.coverUrl); return `<i class="${cls} t-${tone}" ${img ? `style="background-image:url('${esc(it.coverUrl)}');background-size:cover"` : ''} title="${esc(it.title)}"></i>`; };
+  let cells = ''; for (let i = 0; i < first.getDay(); i++) cells += '<div class="lg-c off"></div>';
+  for (let d = 1; d <= nDays; d++) {
+    const key = ymd(new Date(y, m, d)); const it = D[key] || []; const secs = it.reduce((a, x) => a + x.secs, 0);
+    cells += `<button type="button" class="lg-c${key === tstr ? ' today' : ''}${key === LG.sel ? ' sel' : ''}${it.length ? ' has' : ''}" data-act="log-day" data-v="${key}"><span class="lg-d">${d}</span>${it.length ? `<span class="lg-cv">${it.slice(0, 3).map((x) => cover(x, 'lg-mc')).join('')}${it.length > 3 ? `<u>+${it.length - 3}</u>` : ''}</span>${secs ? `<span class="lg-t">${fmtSecs(secs)}</span>` : ''}` : ''}</button>`;
+  }
+  // 선택한 날
+  const sel = D[LG.sel] || []; const sd = new Date(LG.sel + 'T00:00:00'); const selSecs = sel.reduce((a, x) => a + x.secs, 0);
+  const detail = `<div class="lg-det"><h4>${sd.getMonth() + 1}월 ${sd.getDate()}일 <small>${sel.length ? `${sel.length}권${selSecs ? ' · ' + fmtSecs(selSecs) : ''}` : ''}</small></h4>${sel.length ? sel.map((it) => `<div class="lg-it" ${it.exists && it.workId ? `data-act="open" data-v="${esc(it.workId)}"` : ''}>${cover(it, 'lg-ic')}<div><b>${esc(it.title)}</b>${it.author ? `<small>${esc(it.author)}</small>` : ''}</div><span>${it.secs ? fmtSecs(it.secs) : '시간 미기록'}</span></div>`).join('') : '<p class="hm-hint" style="margin:6px 0 0">이 날은 읽은 기록이 없습니다.</p>'}</div>`;
+  // 1년 활동(최근 53주)
+  const end = new Date(today);
+  const gstart = new Date(end); gstart.setDate(gstart.getDate() - end.getDay() - 52 * 7);
+  let cols = ''; let lastM = -1; const mlab = [];
+  for (let w = 0; w < 53; w++) {
+    let col = '';
+    for (let dow = 0; dow < 7; dow++) {
+      const dt = new Date(gstart); dt.setDate(gstart.getDate() + w * 7 + dow);
+      if (dt > end) { col += '<i class="lg-g fut"></i>'; continue; }
+      const key = ymd(dt); const it = D[key]; const secs = it ? it.reduce((a, x) => a + x.secs, 0) : 0;
+      const lv = !it ? 0 : secs >= 1800 ? 3 : secs > 0 ? 2 : 1;
+      col += `<i class="lg-g l${lv}" title="${key}${it ? ' · ' + it.length + '권' + (secs ? ' · ' + fmtSecs(secs) : '') : ''}"></i>`;
+      if (dow === 0 && dt.getMonth() !== lastM && dt.getDate() <= 7) { lastM = dt.getMonth(); mlab.push([w, dt.getMonth() + 1]); }
+    }
+    cols += `<div class="lg-gc">${col}</div>`;
+  }
+  const yearDays = Object.keys(D).filter((d) => d >= ymd(gstart)).length;
+  box.innerHTML = `<div class="lg">
+    <div class="lg-sts">${stat(`${ty}년 읽은 날`, `${num(yd.length)}<small>일</small>`)}${stat('독서 시간', ySecs ? fmtSecs(ySecs) : '—', ySecs ? '' : '시간은 지금부터 쌓입니다')}${stat('열어 본 책', `${num(yWorks)}<small>권</small>`)}${stat('연속 읽은 날', `${num(streak)}<small>일</small>`)}</div>
+    <div class="lg-cal"><div class="lg-ch"><b>${y}년 ${m + 1}월</b><span><button class="btn sm" data-act="log-month" data-v="-1">‹</button> <button class="btn sm" data-act="log-month" data-v="0">오늘</button> <button class="btn sm" data-act="log-month" data-v="1">›</button></span></div>
+      <div class="lg-w">${['일', '월', '화', '수', '목', '금', '토'].map((x) => `<span>${x}</span>`).join('')}</div><div class="lg-grid">${cells}</div></div>
+    ${detail}
+    <div class="lg-yr"><div class="lg-ch"><b>최근 1년 활동</b><small>${num(yearDays)}일</small></div>
+      <div class="lg-ml">${mlab.map(([w, mm]) => `<span style="left:${w * 15}px">${mm}월</span>`).join('')}</div><div class="lg-gr">${cols}</div>
+      <div class="lg-lg"><span><i class="lg-g l0"></i>활동 없음</span><span><i class="lg-g l1"></i>시간 미기록</span><span><i class="lg-g l2"></i>30분 미만</span><span><i class="lg-g l3"></i>30분 이상</span></div></div>
+    <p class="hm-hint">읽은 시간은 책을 열어 두고 화면을 실제로 쓰는 동안만 잽니다. 이 기능을 넣기 전에 읽은 책은 마지막으로 연 날만 ‘시간 미기록’으로 표시됩니다.</p></div>`;
+}
 
 // ---------- 첫 화면(홈)과 파일 끌어다 놓기 ----------
 const EXT_OK = /\.(?:pdf|epub|md|markdown)$/i;

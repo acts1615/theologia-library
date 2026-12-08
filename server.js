@@ -91,6 +91,8 @@ function createServer({ publicDir, dataDir, settingsDirs = [], restart = null })
   const indexer = require('./indexsvc.js').createIndexer({ store, search, dataDir, publicDir });
   indexer.kick(45000);
   const hl = require('./highlights.js').createHighlights({ dataDir, store });
+  const rlog = require('./readlog.js').createReadlog({ dataDir, store });
+  try { rlog.backfill(); } catch {}
   const pruneTemp = () => { try { store.pruneTemp(7, (id) => hl.countFile(id) > 0); } catch {} };
   pruneTemp(); setInterval(pruneTemp, 6 * 36e5).unref();
   const indexHtml = path.join(publicDir, 'index.html');
@@ -431,6 +433,9 @@ function createServer({ publicDir, dataDir, settingsDirs = [], restart = null })
       if (p === '/api/settings' && m === 'GET') return sendJson(res, 200, settings.status());
       if (p === '/api/settings' && m === 'PUT') { settings.save(await readBody(req)); return sendJson(res, 200, settings.status()); }
 
+      if (p === '/api/readlog/open' && m === 'POST') { const b = await readBody(req); return sendJson(res, 200, { ok: rlog.open(String(b.fileId || '')) }); }
+      if (p === '/api/readlog/tick' && m === 'POST') { const b = await readBody(req); return sendJson(res, 200, { ok: rlog.tick(String(b.fileId || ''), b.secs) }); }
+      if (p === '/api/readlog' && m === 'GET') { const u = url.searchParams; return sendJson(res, 200, rlog.range(/^\d{4}-\d{2}-\d{2}$/.test(u.get('from') || '') ? u.get('from') : '', /^\d{4}-\d{2}-\d{2}$/.test(u.get('to') || '') ? u.get('to') : '')); }
       if (p === '/api/yes24/test' && m === 'POST') {
         const b = await readBody(req); const k = (typeof b.key === 'string' && b.key.trim()) || process.env.YES24_API_KEY || '';
         return sendJson(res, 200, await yes24Test(k));
@@ -455,7 +460,7 @@ function createServer({ publicDir, dataDir, settingsDirs = [], restart = null })
       if (!res.headersSent) sendJson(res, 500, { error: '서버 오류가 발생했습니다.' }); else res.end();
     }
   });
-  server.on('close', () => { store.flush(); hl.flush(); indexer.close(); search.close(); });
+  server.on('close', () => { store.flush(); hl.flush(); rlog.flush(); indexer.close(); search.close(); });
   server.flushStore = () => store.flush();
   return server;
 }
