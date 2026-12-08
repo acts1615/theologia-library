@@ -848,6 +848,8 @@ document.addEventListener('click', async (e) => {
   if (act === 'check') { e.stopPropagation(); v && (t.checked ? S.checked.add(v) : S.checked.delete(v)); renderList(); return; }
   switch (act) {
     case 'side-toggle': setSide(!S.sideOff); break;
+    case 'quote-next': Q.k++; drawQuote(); break;
+    case 'quote-open': { const f = fileById(v); if (f && window.TLReader) { const w = work(f.workId); if (w && w.temp) showAdhocBar(w); window.TLReader.open({ fileId: v, page: Number(t.dataset.p) || 1 }); } break; }
     case 'pick-file': { const i = $('#home-pick'); if (i) i.click(); break; }
     case 'read-recent': { const f = fileById(v); if (f && window.TLReader) { const w = work(f.workId); if (w && w.temp) showAdhocBar(w); window.TLReader.open({ fileId: v }); } break; }
     case 'go-home': {
@@ -1037,11 +1039,34 @@ function renderHome() {
       <button class="btn" data-act="pick-file">파일 고르기…</button><input type="file" id="home-pick" multiple accept=".pdf,.epub,.md,.markdown" hidden /></div>
     <p class="hm-hint">위 검색창에서 제목·저자·파일명을 찾거나, 위 ‘본문’ 탭으로 책 속 내용을 찾을 수 있습니다.</p>
     ${all.length ? `<h3 class="hm-h">이어 읽기</h3><div class="hm-recent">${all.map(card).join('')}</div>` : ''}
+    <div id="hm-quote"></div>
     <div class="hm-all">${S.lib.works.length ? `<button class="btn" data-act="nav" data-v="all">서재 전체 보기 (${num(S.lib.works.length)}권)</button>` : `<p class="hm-hint">서재가 비어 있습니다. 책이 들어 있는 폴더를 연결하면 PDF·EPUB·MD를 모두 찾아 올려 줍니다.</p>${D ? '<button class="btn primary" data-act="add-folder">＋ 폴더 연결</button>' : ''}`}</div></div>`;
   const pick = $('#home-pick'); if (pick) pick.addEventListener('change', (e) => { const fl = [...e.target.files]; e.target.value = ''; openDropped(fl); });
+  loadQuote();
 }
 let adhocTimer = null;
 function hideAdhocBar() { const b = $('#adhoc-bar'); if (b) b.remove(); clearInterval(adhocTimer); adhocTimer = null; }
+// ---------- 다시 만나는 문장 (홈): 내가 친 형광펜 중 하나를 하루 한 번 바뀌게 보여 준다 ----------
+const Q = { items: null, k: 0 };
+async function loadQuote() {
+  const box = $('#hm-quote'); if (!box) return;
+  try { const j = await api('/api/hl'); Q.items = (j.items || []).filter((x) => x.exists && String(x.text || '').trim().length >= 12); } catch { Q.items = []; }
+  drawQuote();
+}
+function drawQuote() {
+  const box = $('#hm-quote'); if (!box) return;
+  const L = Q.items || [];
+  if (!L.length) { box.innerHTML = ''; return; }
+  const d = new Date(); const day = d.getFullYear() * 400 + d.getMonth() * 31 + d.getDate();
+  const it = L[(hash(String(day)) + Q.k) % L.length];
+  const text = String(it.text).trim(); const long = text.length > 280;
+  box.innerHTML = `<h3 class="hm-h">다시 만나는 문장</h3>
+    <figure class="hm-quote c-${esc(it.color || 'yellow')}"><blockquote${long ? ' class="long"' : ''}>${esc(long ? text.slice(0, 280).replace(/\\s+\\S*$/, '') + ' …' : text)}</blockquote>
+      <figcaption><span><b>${esc(it.title || it.fileName || '')}</b>${it.author ? ' · ' + esc(it.author) : ''}${it.page ? ' · ' + (it.page) + '쪽' : ''}</span>
+        <span class="hm-qb"><button class="btn sm" data-act="quote-next">다른 문장</button><button class="btn sm primary" data-act="quote-open" data-v="${esc(it.fileId)}" data-p="${esc(it.page || 1)}">이 자리에서 열기</button></span></figcaption>
+      ${it.note ? `<p class="hm-qn">${esc(it.note)}</p>` : ''}</figure>`;
+}
+
 function showAdhocBar(w) {
   hideAdhocBar();
   const b = document.createElement('div'); b.id = 'adhoc-bar'; b.className = 'adhoc-bar';

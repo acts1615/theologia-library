@@ -447,3 +447,10 @@ body.pane .toasts{z-index:300}
 .tmp-menu{position:fixed;z-index:9999;background:var(--card);border:1px solid var(--line-strong);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.18);padding:4px}.tmp-menu button{display:block;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;padding:6px 12px;border-radius:6px;cursor:pointer}.tmp-menu button:hover{background:var(--line)}
 
 .brand[data-act=go-home]{cursor:pointer}.brand[data-act=go-home]:hover b{text-decoration:underline}
+
+.hm-quote{margin:0;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:18px 22px 14px;border-left:4px solid #e6c84f}
+.hm-quote.c-green{border-left-color:#7bb77f}.hm-quote.c-blue{border-left-color:#7ba6d6}.hm-quote.c-pink{border-left-color:#e08fb0}.hm-quote.c-orange{border-left-color:#e3a15a}.hm-quote.c-red{border-left-color:#d9776f}
+.hm-quote blockquote{margin:0 0 12px;font:500 17px/1.75 var(--serif);word-break:keep-all}
+.hm-quote figcaption{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:10px}
+.hm-quote figcaption b{color:inherit;font-weight:600}.hm-qb{display:flex;gap:6px}
+.hm-qn{margin:10px 0 0;font-size:13px;color:var(--muted);white-space:pre-wrap}
