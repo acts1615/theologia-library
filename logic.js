@@ -656,6 +656,9 @@ function pickMatchSeries(hint, candidates) {
   for (const c of candidates.filter((x) => x.sourceStatus === "live")) {
     const T = _norm(String(c.title || ""));
     if (!hint.seriesKeys.some((k) => T.includes(k)) || !T.includes(bk)) continue;
+    if (hint.needVol) { const tt = String(c.title), dm = tt.match(/(\d)\s*[-–]\s*(\d{1,2})(?!\d)/);   // '5-2' 이면 뒤의 숫자(부)가 같아야 한다
+      if (dm ? +dm[2] !== +hint.volume : !new RegExp("(?:^|[^0-9])0?" + String(+hint.volume) + "(?:[^0-9]|$)").test(tt)) continue; }   // 몇 번째 권인지 제목에서 확인되지 않으면 자동 저장하지 않는다
+    if (hint.authorMust && !_authorTokens(c.author).some((a) => { const k = _nameKey(a); return k.length >= 2 && _nameKey(hint.authorMust).includes(k); })) continue;
     let sc = 0.9; if (hint.volume && new RegExp("(?:^|[^0-9])0?" + String(+hint.volume) + "(?:[^0-9]|$)").test(String(c.title))) sc += 0.03;
     if (hint.author && _authorTokens(c.author).some((a) => { const k = _nameKey(a); return k.length >= 2 && _nameKey(hint.author).includes(k); })) sc += 0.05;
     if (!best || sc > best.sc) best = { c, sc };
@@ -696,6 +699,18 @@ function bibleSeriesHints(title, fileNames) {
   }
   return [];
 }
+// ---- 해리포터: '(SJ) 해리포터 불사조 기사단5-1' = 5권(불사조 기사단)의 1부. 한국어판은 한 권이 여러 책으로 나뉘어 있다 ----
+const HP_TITLES = ["", "마법사의 돌", "비밀의 방", "아즈카반의 죄수", "불의 잔", "불사조 기사단", "혼혈 왕자", "죽음의 성물"];
+function harryPotterHints(title, fileNames) {
+  for (const n of [...(fileNames || []), String(title || "")]) {
+    const stem = String(n || "").normalize("NFC").replace(/\.(?:pdf|epub|md|markdown)$/i, "");
+    const m = stem.match(/해리\s*포터\s*(.*?)\s*(\d)\s*[-_]\s*(\d{1,2})(?!\d)/); if (!m) continue;
+    const B = +m[2], P = +m[3]; const canon = HP_TITLES[B]; if (!canon) continue;
+    return [{ title: `해리포터와 ${canon}`, author: "", authorMust: "J. K. 롤링", volume: String(P), needVol: true, series: "HP", seriesKeys: ["해리포터"], book: _norm(canon),
+      queries: [`해리포터와 ${canon} ${B}-${P}`, `해리포터와 ${canon} ${P}`, `해리 포터와 ${canon} ${P}`, `해리포터와 ${canon}`] }];
+  }
+  return [];
+}
 // 자동 저장 기준에는 못 미치지만 같은 책일 수 있는 후보(최대 3개): 사람이 확인하도록 남긴다
 function pickReview(workTitle, candidates) {
   const cleaned = cleanForSearch(workTitle), seen = new Set(), out = [];
@@ -704,4 +719,4 @@ function pickReview(workTitle, candidates) {
   return out;
 }
 
-module.exports = { bibleSeriesHints, pickReview, yes24Search, nlTitleSearch, volTitle, normalizePdfTitle, seriesTags, parseTocText, normIsbn, findIsbns, lookupIsbn, magazineInfo, commentaryHints, pickMatchSeries, seriesHints, parseFileName, fileHint, pickMatchHint,  titleScore, matchScore, cleanForSearch, queryVariants, pickMatch,  canonName, searchBookstores, bibleSeed, categorySeed, groupPdfFiles, inferDocumentType, normalized, displayTitle, extractPartNumber };
+module.exports = { harryPotterHints, bibleSeriesHints, pickReview, yes24Search, nlTitleSearch, volTitle, normalizePdfTitle, seriesTags, parseTocText, normIsbn, findIsbns, lookupIsbn, magazineInfo, commentaryHints, pickMatchSeries, seriesHints, parseFileName, fileHint, pickMatchHint,  titleScore, matchScore, cleanForSearch, queryVariants, pickMatch,  canonName, searchBookstores, bibleSeed, categorySeed, groupPdfFiles, inferDocumentType, normalized, displayTitle, extractPartNumber };

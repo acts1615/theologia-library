@@ -100,7 +100,7 @@ function createServer({ publicDir, dataDir, settingsDirs = [], restart = null })
     const w = store.workById(wid); if (!w) return { status: 'missing' };
         { const mg = L.magazineInfo(w.title, store.filesOfWork(wid).map((f) => f.name)); if (mg && !w.isbn) return ({ status: 'skipped', work: store.markSkip(wid, mg) }); }
         if (!process.env.KAKAO_REST_API_KEY && !(w.isbn && process.env.NL_CERT_KEY)) return ({ status: 'nokey', work: w });
-        if (w.fillState && !force && !(w.fillState === 'nomatch' && (w.fillVer || 1) < 5)) return ({ status: 'skipped', work: w });
+        if (w.fillState && !force && !(w.fillState === 'nomatch' && (w.fillVer || 1) < (/해리\s*포터/.test(w.title) ? 6 : 5))) return ({ status: 'skipped', work: w });
         try {
           let hit = null;
           // 제목으로 찾기: ISBN이 없거나, ISBN으로 서점에서 못 찾았을 때 쓴다.
@@ -108,7 +108,7 @@ function createServer({ publicDir, dataDir, settingsDirs = [], restart = null })
           const byTitle = async () => {
             const fnames = store.filesOfWork(wid).map((f) => f.name);
             const hint0 = L.fileHint(fnames);
-            const sh = [...L.seriesHints(w.title, fnames, hint0 || w), ...L.commentaryHints(w.title, fnames), ...L.bibleSeriesHints(w.title, fnames)];
+            const sh = [...L.seriesHints(w.title, fnames, hint0 || w), ...L.commentaryHints(w.title, fnames), ...L.bibleSeriesHints(w.title, fnames), ...L.harryPotterHints(w.title, fnames)];
             const hints = [...sh, ...(hint0 ? [hint0] : []), ...(hint0 && hint0.alt ? [hint0.alt] : [])];
             const plan = hints.length ? hints.flatMap((h) => h.queries.map((q) => ({ q, h }))) : L.queryVariants(w.title).map((q) => ({ q, h: null }));
             const pool = [];
@@ -148,7 +148,7 @@ function createServer({ publicDir, dataDir, settingsDirs = [], restart = null })
   const job = { running: false, total: 0, done: 0, filled: 0, nomatch: 0, error: '', stop: false };
   function startJob(force) {
     if (job.running) return;
-    const todo = store.snapshot().works.filter((w) => (!w.isbn || (!w.fillState && !(w.coverUrl && w.author && w.publisher))) && (force || !w.fillState || (w.fillState === 'nomatch' && (w.fillVer || 1) < 5))).map((w) => w.id);
+    const todo = store.snapshot().works.filter((w) => (!w.isbn || (!w.fillState && !(w.coverUrl && w.author && w.publisher))) && (force || !w.fillState || (w.fillState === 'nomatch' && (w.fillVer || 1) < (/해리\s*포터/.test(w.title) ? 6 : 5)))).map((w) => w.id);
     Object.assign(job, { running: true, total: todo.length, done: 0, filled: 0, nomatch: 0, error: '', stop: false });
     (async () => {
       for (const id of todo) {

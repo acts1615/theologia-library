@@ -285,7 +285,7 @@ function createStore(dataDir) {
   // 서점 자동 채우기: 비어 있는 항목만 채우고, 이미 입력된 값은 건드리지 않는다.
   function fillEmpty(wid, c, cands) {
     const w = workById(wid); if (!w) return null;
-    w.fillState = c ? 'done' : 'nomatch'; w.fillVer = 5;
+    w.fillState = c ? 'done' : 'nomatch'; w.fillVer = 6;
     if (!c && Array.isArray(cands) && cands.length) w.fillCands = cands.slice(0, 3); else delete w.fillCands;   // 자동 저장 기준에는 못 미치는 후보: 사람이 확인 w.fillAt = new Date().toISOString();
     if (c) {
       if (!w.author && c.author && c.author !== '저자 미상') w.author = c.author;
