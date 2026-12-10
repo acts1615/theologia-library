@@ -164,18 +164,56 @@ function parseTocText(text) {
   }
   return items.slice(0, 1500);
 }
+
+// ---- 예스24 · 국립중앙도서관 제목 검색 (카카오에서 못 찾았을 때 이어서 쓴다) ----
+// 응답 모양을 문서로 확인하지 못해, 제목 비슷한 키를 가진 객체 배열을 찾아 읽는다.
+function _pickArr(payload, keys) {
+  const seen = new Set(), q = [payload];
+  while (q.length) { const x = q.shift(); if (!x || typeof x !== "object" || seen.has(x)) continue; seen.add(x);
+    if (Array.isArray(x)) { const f = x.find((r) => r && typeof r === "object" && keys.some((k) => k in r)); if (f) return x; }
+    for (const v of Object.values(x)) q.push(v); }
+  return [];
+}
+const _first = (o, ks) => { for (const k of ks) if (o[k] != null && String(o[k]).trim()) return String(o[k]).replace(/<[^>]+>/g, "").trim(); return ""; };
+async function yes24Search(query) {
+  const key = process.env.YES24_API_KEY; if (!key) return [];
+  const base = process.env.YES24_API_BASE_URL || "https://apis.yes24.com";
+  const response = await fetch(base + "/v1/goods/itemList?query=" + encodeURIComponent(query) + "&pageSize=5", { headers: { "X-Api-Key": key, Accept: "application/json" }, signal: AbortSignal.timeout(10000) });
+  if (response.status === 429) throw new Error("예스24 호출 한도를 넘었습니다.");
+  if (response.status === 401) throw new Error("예스24 키가 올바르지 않습니다.");
+  if (!response.ok) return [];
+  let j; try { j = await response.json(); } catch { return []; }
+  return _pickArr(j, ["goodsName", "title", "itemName", "name"]).map((o) => ({
+    provider: "yes24", providerLabel: "예스24", sourceStatus: "live",
+    title: _first(o, ["goodsName", "title", "itemName", "name"]), author: _first(o, ["author", "authors", "authorName"]),
+    publisher: _first(o, ["publisher", "pubName", "company", "publisherName"]), isbn: _first(o, ["isbn13", "isbn", "ISBN"]).replace(/\D/g, ""),
+    coverUrl: _first(o, ["imageUrl", "image", "coverUrl", "thumbnail"]) || undefined, productUrl: _first(o, ["url", "link", "goodsUrl", "productUrl"]) || undefined,
+  })).filter((c) => c.title);
+}
+async function nlTitleSearch(query) {
+  const key = process.env.NL_CERT_KEY; if (!key) return [];
+  const url = new URL("https://www.nl.go.kr/seoji/SearchApi.do");
+  url.searchParams.set("cert_key", key); url.searchParams.set("result_style", "json"); url.searchParams.set("page_no", "1"); url.searchParams.set("page_size", "5"); url.searchParams.set("title", query);
+  const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10000) });
+  if (!response.ok) return [];
+  let j; try { j = await response.json(); } catch { return []; }
+  return nlPick(j).map((o) => ({
+    provider: "nl", providerLabel: "국립중앙도서관", sourceStatus: "live", title: _first(o, ["TITLE"]), author: _first(o, ["AUTHOR"]), publisher: _first(o, ["PUBLISHER"]),
+    isbn: _first(o, ["EA_ISBN"]).replace(/\D/g, ""), coverUrl: _first(o, ["TITLE_URL"]) || undefined,
+  })).filter((c) => c.title);
+}
 async function searchBookstores(req) {
   const { query, isbn } = queryOf(req);
   if (!query) return { query: "", candidates: [], errors: ["\uAC80\uC0C9\uC5B4 \uB610\uB294 ISBN\uC744 \uC785\uB825\uD558\uC138\uC694."] };
   const searchQuery = isbn || query;
-  const results = await Promise.allSettled([kakaoSearch(searchQuery, !!isbn)]);
+  const results = await Promise.allSettled([kakaoSearch(searchQuery, !!isbn), ...(isbn || req.only === "kakao" ? [] : [yes24Search(searchQuery), nlTitleSearch(searchQuery)])]);
   const candidates = [];
   const errors = [];
   for (const result of results) {
     if (result.status === "fulfilled") candidates.push(...result.value);
     else errors.push(result.reason instanceof Error ? result.reason.message : "\uC11C\uC810 API \uC624\uB958");
   }
-  candidates.push(...kyoboSearch(searchQuery));
+  if (req.only !== "kakao") candidates.push(...kyoboSearch(searchQuery));
   return { query: searchQuery, candidates, errors };
 }
 
@@ -383,6 +421,8 @@ function _bigrams(t) { const a = new Set(); for (let i = 0; i < t.length - 1; i+
 // 파일명에서 검색에 방해되는 꼬리표(OCR, n25, 권수, 상/하 등)를 걷어낸다
 function cleanForSearch(title) {
   let t = String(title || "").normalize("NFC").replace(/\.(?:pdf|epub|md|markdown)$/i, " ");
+  t = t.replace(/\(\s*(?:SJ|SH|JY|CS|JP)\s*\)/gi, " ");   // 스캔·정리한 사람 표시 (의미 없음)
+  t = t.replace(/(?<=[0-9A-Za-z])ocr(?![0-9A-Za-z])/gi, " ");   // 'ESV 스터디 바이블ocr', '교육생활백과2ocr'
   t = t.replace(/(^|[^0-9a-z])n\d{2,4}[a-z]?(?![0-9a-z])/gi, " ");
   t = t.replace(/goodreader\s*\uC6A9?|\bocr\b|\uC2A4\uCE94(\uBCF8)?|\bscan(ned)?\b/gi, " ");
   t = t.replace(/[\[\]()\uFF08\uFF09\u3010\u3011~_]+/g, " ");
@@ -642,4 +682,26 @@ function pickMatchHint(hint, candidates) {
   return best ? { cand: best.c, score: best.sc } : null;
 }
 
-module.exports = { volTitle, normalizePdfTitle, seriesTags, parseTocText, normIsbn, findIsbns, lookupIsbn, magazineInfo, commentaryHints, pickMatchSeries, seriesHints, parseFileName, fileHint, pickMatchHint,  titleScore, matchScore, cleanForSearch, queryVariants, pickMatch,  canonName, searchBookstores, bibleSeed, categorySeed, groupPdfFiles, inferDocumentType, normalized, displayTitle, extractPartNumber };
+// ---- "시리즈_성경책" 파일: 현대성서주석_잠언 → '잠언(현대성서주석)' 처럼 시리즈 이름 + 성경 책 이름으로 찾는다 ----
+function bibleSeriesHints(title, fileNames) {
+  for (const n of (fileNames || [])) {
+    const stem = cleanForSearch(String(n || "").normalize("NFC").replace(/\.(?:pdf|epub|md|markdown)$/i, "").replace(/_/g, " ").replace(/\s-\s.*$/, ""));
+    const toks = stem.split(" ").filter(Boolean); if (toks.length < 2) continue;
+    const bi = toks.findIndex((t, i) => i > 0 && BIBLE_BOOK_RE.includes(t.replace(/\d+$/, "")));
+    if (bi < 1) continue;
+    const series = toks.slice(0, bi).join(" "), book = toks[bi].replace(/\d+$/, "");
+    if (series.length < 3 || BIBLE_BOOK_RE.some((b) => series.includes(b))) continue;
+    return [{ title: series + " " + book, author: "", volume: "", series: "BIBLESERIES", seriesKeys: [_norm(series)], book,
+      queries: [...new Set([`${book} ${series}`, `${series} ${book}`, `${book}(${series})`])] }];
+  }
+  return [];
+}
+// 자동 저장 기준에는 못 미치지만 같은 책일 수 있는 후보(최대 3개): 사람이 확인하도록 남긴다
+function pickReview(workTitle, candidates) {
+  const cleaned = cleanForSearch(workTitle), seen = new Set(), out = [];
+  const live = candidates.filter((c) => c.sourceStatus === "live" && c.title).map((c) => ({ c, sc: titleScore(cleaned, cleanForSearch(String(c.title).split(/[:(\[]| - /)[0])) })).filter((x) => x.sc >= 0.6).sort((a, b) => b.sc - a.sc);
+  for (const x of live) { const k = x.c.isbn || x.c.title; if (seen.has(k)) continue; seen.add(k); out.push({ title: x.c.title, author: x.c.author || "", publisher: x.c.publisher || "", isbn: x.c.isbn || "", coverUrl: x.c.coverUrl || "", productUrl: x.c.productUrl || "", provider: x.c.provider, providerLabel: x.c.providerLabel, publishedAt: x.c.publishedAt || "", score: +x.sc.toFixed(2) }); if (out.length >= 3) break; }
+  return out;
+}
+
+module.exports = { bibleSeriesHints, pickReview, yes24Search, nlTitleSearch, volTitle, normalizePdfTitle, seriesTags, parseTocText, normIsbn, findIsbns, lookupIsbn, magazineInfo, commentaryHints, pickMatchSeries, seriesHints, parseFileName, fileHint, pickMatchHint,  titleScore, matchScore, cleanForSearch, queryVariants, pickMatch,  canonName, searchBookstores, bibleSeed, categorySeed, groupPdfFiles, inferDocumentType, normalized, displayTitle, extractPartNumber };

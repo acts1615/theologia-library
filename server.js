@@ -100,42 +100,55 @@ function createServer({ publicDir, dataDir, settingsDirs = [], restart = null })
     const w = store.workById(wid); if (!w) return { status: 'missing' };
         { const mg = L.magazineInfo(w.title, store.filesOfWork(wid).map((f) => f.name)); if (mg && !w.isbn) return ({ status: 'skipped', work: store.markSkip(wid, mg) }); }
         if (!process.env.KAKAO_REST_API_KEY && !(w.isbn && process.env.NL_CERT_KEY)) return ({ status: 'nokey', work: w });
-        if (w.fillState && !force && !(w.fillState === 'nomatch' && (w.fillVer || 1) < 4)) return ({ status: 'skipped', work: w });
+        if (w.fillState && !force && !(w.fillState === 'nomatch' && (w.fillVer || 1) < 5)) return ({ status: 'skipped', work: w });
         try {
           let hit = null;
           // 제목으로 찾기: ISBN이 없거나, ISBN으로 서점에서 못 찾았을 때 쓴다.
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
           const byTitle = async () => {
             const fnames = store.filesOfWork(wid).map((f) => f.name);
             const hint0 = L.fileHint(fnames);
-            const sh = [...L.seriesHints(w.title, fnames, hint0 || w), ...L.commentaryHints(w.title, fnames)];
+            const sh = [...L.seriesHints(w.title, fnames, hint0 || w), ...L.commentaryHints(w.title, fnames), ...L.bibleSeriesHints(w.title, fnames)];
             const hints = [...sh, ...(hint0 ? [hint0] : []), ...(hint0 && hint0.alt ? [hint0.alt] : [])];
             const plan = hints.length ? hints.flatMap((h) => h.queries.map((q) => ({ q, h }))) : L.queryVariants(w.title).map((q) => ({ q, h: null }));
-            for (const { q, h } of plan) {
-              const found = await L.searchBookstores({ query: { query: q } });
-              if (found.errors.length && !found.candidates.some((c) => c.sourceStatus === 'live')) return { error: found.errors[0] };
-              const kc = found.candidates.filter((c) => c.provider === 'kakao');
-              const m = (h && (h.series ? L.pickMatchSeries(h, kc) : L.pickMatchHint(h, kc))) || L.pickMatch(w.title, kc, 0.9);
-              if (m) return { hit: m };
+            const pool = [];
+            // 카카오 → 예스24 → 국립중앙도서관 순으로 찾는다. 자동 저장은 확실한 것(일치도 0.9 이상, 같은 제목의 다른 책이 없을 때)만 한다.
+            const stages = [
+              ['kakao', async (q) => { const f = await L.searchBookstores({ query: { query: q }, only: 'kakao' }); if (f.errors.length && !f.candidates.some((c) => c.sourceStatus === 'live')) throw new Error(f.errors[0]); return f.candidates.filter((c) => c.provider === 'kakao'); }, plan.length],
+              ['yes24', (q) => L.yes24Search(q), 3],
+              ['nl', (q) => L.nlTitleSearch(q), 3],
+            ];
+            for (const [name, fn, max] of stages) {
+              let n = 0;
+              for (const { q, h } of plan) {
+                if (n++ >= max) break;
+                let kc; try { kc = await fn(q); } catch (e) { if (name === 'kakao') return { error: e.message }; break; }
+                pool.push(...kc);
+                const m = (h && (h.series ? L.pickMatchSeries(h, kc) : L.pickMatchHint(h, kc))) || L.pickMatch(w.title, kc, 0.9);
+                if (m) return { hit: m };
+                if (name !== 'kakao') await sleep(220);
+              }
             }
-            return {};
+            return { review: L.pickReview(w.title, pool) };
           };
+          let review = null;
           if (w.isbn) {
             const found = await L.lookupIsbn(w.isbn);
             const c = found.candidate; if (c) hit = { cand: c, score: 1 };
             if (found.errors.length && !c) return ({ status: 'error', message: found.errors[0], work: w });
             // 전자책 ISBN은 종이책과 달라 서점에 없는 경우가 많다. 그럴 땐 제목으로 한 번 더 찾는다(ISBN은 그대로 둔다).
-            if (!hit && process.env.KAKAO_REST_API_KEY) { const t = await byTitle(); if (t.error) return ({ status: 'error', message: t.error, work: w }); if (t.hit) hit = t.hit; }
+            if (!hit && process.env.KAKAO_REST_API_KEY) { const t = await byTitle(); if (t.error) return ({ status: 'error', message: t.error, work: w }); if (t.hit) hit = t.hit; else review = t.review; }
           } else {
-            const t = await byTitle(); if (t.error) return ({ status: 'error', message: t.error, work: w }); if (t.hit) hit = t.hit;
+            const t = await byTitle(); if (t.error) return ({ status: 'error', message: t.error, work: w }); if (t.hit) hit = t.hit; else review = t.review;
           }
-          const out = store.fillEmpty(wid, hit && hit.cand);
+          const out = store.fillEmpty(wid, hit && hit.cand, review);
           return ({ status: hit ? 'filled' : 'nomatch', work: out });
         } catch (e) { return ({ status: 'error', message: e.message, work: w }); }
   }
   const job = { running: false, total: 0, done: 0, filled: 0, nomatch: 0, error: '', stop: false };
   function startJob(force) {
     if (job.running) return;
-    const todo = store.snapshot().works.filter((w) => (!w.isbn || (!w.fillState && !(w.coverUrl && w.author && w.publisher))) && (force || !w.fillState || (w.fillState === 'nomatch' && (w.fillVer || 1) < 4))).map((w) => w.id);
+    const todo = store.snapshot().works.filter((w) => (!w.isbn || (!w.fillState && !(w.coverUrl && w.author && w.publisher))) && (force || !w.fillState || (w.fillState === 'nomatch' && (w.fillVer || 1) < 5))).map((w) => w.id);
     Object.assign(job, { running: true, total: todo.length, done: 0, filled: 0, nomatch: 0, error: '', stop: false });
     (async () => {
       for (const id of todo) {

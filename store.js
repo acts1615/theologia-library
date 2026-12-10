@@ -276,15 +276,17 @@ function createStore(dataDir) {
     touch();
   }
   function applyCandidate(wid, c) {
+    { const w0 = workById(wid); if (w0) { delete w0.fillCands; w0.fillState = 'done'; } }
     return updateWork(wid, {
       title: c.title, author: c.author || '', publisher: c.publisher || '', isbn: c.isbn || '', coverUrl: c.coverUrl || '',
       storeUrl: c.productUrl || '', source: c.providerLabel || c.provider || '', year: c.publishedAt ? String(c.publishedAt).slice(0, 4) : undefined,
     });
   }
   // 서점 자동 채우기: 비어 있는 항목만 채우고, 이미 입력된 값은 건드리지 않는다.
-  function fillEmpty(wid, c) {
+  function fillEmpty(wid, c, cands) {
     const w = workById(wid); if (!w) return null;
-    w.fillState = c ? 'done' : 'nomatch'; w.fillVer = 4; w.fillAt = new Date().toISOString();
+    w.fillState = c ? 'done' : 'nomatch'; w.fillVer = 5;
+    if (!c && Array.isArray(cands) && cands.length) w.fillCands = cands.slice(0, 3); else delete w.fillCands;   // 자동 저장 기준에는 못 미치는 후보: 사람이 확인 w.fillAt = new Date().toISOString();
     if (c) {
       if (!w.author && c.author && c.author !== '저자 미상') w.author = c.author;
       if (!w.publisher && c.publisher) w.publisher = c.publisher;

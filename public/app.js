@@ -60,6 +60,7 @@ function visibleWorks(noQ) {
     if (S.nav === 'readlist' && !w.inList) return false;
     if (S.nav === 'notext' && !(S.noText && S.noText.has(w.id))) return false;
     if (S.nav === 'unmatched' && (w.isbn || w.fillState === 'done')) return false;
+    if (S.nav === 'fillcand' && !(w.fillState === 'nomatch' && !w.isbn && (w.fillCands || []).length)) return false;
     if (S.nav === 'lowclass' && !(w.classSource === 'auto' && w.classConf === 'low')) return false;
     if (S.kind && kindOf(w) !== S.kind) return false;
     if (S.category === '__none' ? catsOf(w).length : S.category && !catsOf(w).includes(S.category)) return false;
@@ -168,7 +169,7 @@ function renderSide() {
     ${S.noText && S.noText.size ? `<h6>본문 검색</h6>${nav('notext', '본문 없음 (스캔본)', S.noText.size)}` : ''}
     ${low ? `<h6>자동 분류</h6>${nav('lowclass', '분류 확인 필요', low, true)}` : ''}
     ${cats.size || none ? '<h6>분류</h6>' + catRows + (none ? `<button class="nav ${S.category === '__none' ? 'on' : ''}" data-act="cat" data-v="__none"><span>미분류</span><span class="n">${num(none)}</span></button>` : '') : ''}
-    ${S.settings.kakao || fillStats().ok ? `<h6>서점 정보</h6><div style="padding:2px 10px 6px">${fillStatsHtml()}</div>${fillJobHtml()}${nav('unmatched', '서점 정보 없음', fillStats().miss + fillStats().wait)}` : ''}
+    ${S.settings.kakao || fillStats().ok ? `<h6>서점 정보</h6><div style="padding:2px 10px 6px">${fillStatsHtml()}</div>${fillJobHtml()}${nav('unmatched', '서점 정보 없음', fillStats().miss + fillStats().wait)}${fillStats().cand ? nav('fillcand', '서점 후보 확인', fillStats().cand) : ''}` : ''}
     <h6>연결된 폴더</h6>
     ${folders || '<div style="padding:4px 10px;color:var(--faint);font-size:12.5px">아직 연결된 폴더가 없습니다.</div>'}`;
 }
@@ -211,7 +212,7 @@ function row(w) {
     <td class="c-n">${files.length}</td><td class="c-rdt">${readBtn(w, 'rd')}</td></tr>`;
 }
 
-const NAVLABEL = { reading: '읽는 중', unread: '읽을 예정', finished: '완독', review: '확인 필요', readlist: '★ 읽기 목록', unmatched: '서점 정보 없음', lowclass: '분류 확인 필요', notext: '본문 없음(스캔본)' };
+const NAVLABEL = { reading: '읽는 중', unread: '읽을 예정', finished: '완독', review: '확인 필요', readlist: '★ 읽기 목록', unmatched: '서점 정보 없음', fillcand: '서점 후보 확인', lowclass: '분류 확인 필요', notext: '본문 없음(스캔본)' };
 function scopeInfo() {
   const parts = [];
   if (S.nav !== 'all' && NAVLABEL[S.nav]) parts.push(NAVLABEL[S.nav]);
@@ -386,7 +387,7 @@ function renderDrawer() {
       <div class="field" style="align-items:start"><label>추가 분류</label><div class="tags" id="xcats">${xcatsHtml(w)}</div></div>
       <p class="help" style="margin:-4px 0 8px">한 책을 여러 분류에 넣을 수 있습니다. 예: 조직신학 + 논문. 위 ‘분류’는 대표 분류이고, 추가 분류는 사이드바 분류 목록에도 함께 잡힙니다.</p>
       <button class="btn sm" data-act="bookstore">서점 정보로 채우기</button>
-      ${w.fillState === 'nomatch' ? '<p class="help" style="margin-top:6px">자동으로 같은 책을 확실히 찾지 못했습니다. 위 버튼으로 직접 골라 주세요.</p>' : ''}
+      ${w.fillState === 'nomatch' && !w.isbn && (w.fillCands || []).length ? `<p class="help" style="margin-top:8px">자동으로 저장하기에는 확실하지 않아 남겨 둔 서점 후보입니다. 같은 책이면 “적용”을 누르세요.</p>${w.fillCands.map((c, i) => `<div class="cand"><div class="ci"><b>${esc(c.title)}</b><small>${esc(c.author || '')} · ${esc(c.publisher || '')}${c.isbn ? ' · ' + esc(c.isbn) : ''} · ${esc(c.providerLabel || '')}</small></div><button class="btn sm" data-act="apply-fillcand" data-i="${i}">적용</button></div>`).join('')}` : (w.fillState === 'nomatch' ? '<p class="help" style="margin-top:6px">자동으로 같은 책을 확실히 찾지 못했습니다. 위 버튼으로 직접 골라 주세요.</p>' : '')}
     </div>
     <div class="sec"><h5>성경 연결 <button class="btn sm" data-act="bible">편집</button></h5>
       <div class="tags">${w.bibleBooks.length ? w.bibleBooks.map((b) => `<span class="tag">${esc(b)}</span>`).join('') : '<span style="color:var(--faint)">연결된 성경 책이 없습니다</span>'}</div></div>
@@ -791,13 +792,14 @@ async function rescan(folder, silent, more) {
 function fillStats() {
   const w = S.lib.works; let ok = 0, miss = 0, wait = 0, skip = 0;
   for (const x of w) { if (x.isbn || x.fillState === 'done') ok++; else if (x.fillState === 'skip') skip++; else if (x.fillState === 'nomatch') miss++; else wait++; }
-  return { total: w.length - skip, ok, miss, wait, skip };
+  const cand = w.filter((x) => x.fillState === 'nomatch' && !x.isbn && (x.fillCands || []).length).length;
+  return { total: w.length - skip, ok, miss, wait, skip, cand };
 }
 function fillStatsHtml() {
   const t = fillStats(); if (!t.total) return '';
   const p = Math.round((t.ok / t.total) * 100);
   return `<div class="fillstat"><div class="prog big"><i style="width:${p}%"></i></div>
-    <div class="rtxt">서점 정보 매칭 <b>${num(t.ok)}</b> / ${num(t.total)}권 (${p}%)<small>못 찾음 ${num(t.miss)}권${t.wait ? ` · 아직 조회 전 ${num(t.wait)}권` : ''}${t.skip ? ` · 월간지 ${num(t.skip)}권은 조회 제외` : ''}</small></div></div>`;
+    <div class="rtxt">서점 정보 매칭 <b>${num(t.ok)}</b> / ${num(t.total)}권 (${p}%)<small>못 찾음 ${num(t.miss)}권${t.cand ? ` (그중 후보가 있어 확인할 책 ${num(t.cand)}권)` : ''}${t.wait ? ` · 아직 조회 전 ${num(t.wait)}권` : ''}${t.skip ? ` · 월간지 ${num(t.skip)}권은 조회 제외` : ''}</small></div></div>`;
 }
 let fillJob = { running: false, total: 0, done: 0, filled: 0, nomatch: 0, error: '' }, fillPoll = null;
 async function syncFill(final) {
@@ -906,6 +908,8 @@ document.addEventListener('click', async (e) => {
     case 'bible-note': if (window.TLBibleNote) window.TLBibleNote.open(); break;
     case 'note-open': openNote(work(v) ? work(v).title : '', v); break;
     case 'bookstore': bookstoreModal(work(S.open)); break;
+    case 'apply-fillcand': { const w = work(S.open); const c = w && (w.fillCands || [])[+t.dataset.i]; if (!c) break;
+      try { const out = await api(`/api/library/works/${encodeURIComponent(w.id)}/apply-candidate`, 'POST', { candidate: c }); Object.assign(w, out.work); delete w.fillCands; toast('서점 정보를 적용했습니다.'); renderAll(); } catch (e) { toast(e.message, true); } break; }
     case 'fill-isbn': fillByIsbn(S.open); break;
     case 'find-isbn': findIsbnInPdf(S.open); break;
     case 'add-xcat': {
