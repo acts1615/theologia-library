@@ -77,7 +77,7 @@ function createStore(dataDir) {
   // 파일 이름만 바뀐 경우를 알아본다: 크기·수정 시각이 같은 '없어진 파일' 하나와 '새 파일' 하나를 같은 파일로 보고,
   // 기록(읽은 쪽·형광펜·메모·서점 정보)이 붙은 옛 작품을 그대로 두고 새 이름·경로만 옮긴다. 제목이 파일 이름 그대로였다면 제목도 새 이름으로 바꾼다.
   function reconcileRenames() {
-    const sig = (f) => (f.size != null && f.size > 0 ? `${f.size}|${f.kind || ''}|${f.modifiedAt || ''}` : null);
+    const sig = (f) => (f.size != null && f.size > 0 ? `${f.size}|${(String(f.name || f.path || '').match(/\.([A-Za-z0-9]+)$/) || [, ''])[1].toLowerCase()}|${f.modifiedAt || ''}` : null);   // kind 는 옛 기록에 없으므로 확장자로 본다
     const miss = new Map(), pres = new Map();
     for (const f of state.files) { const g = sig(f); if (!g) continue; const m = f.missing ? miss : pres; if (!m.has(g)) m.set(g, []); m.get(g).push(f); }
     let n = 0;
