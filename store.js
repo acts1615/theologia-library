@@ -74,6 +74,30 @@ function createStore(dataDir) {
     if (made) touch();
     return made;
   }
+  // 파일 이름만 바뀐 경우를 알아본다: 크기·수정 시각이 같은 '없어진 파일' 하나와 '새 파일' 하나를 같은 파일로 보고,
+  // 기록(읽은 쪽·형광펜·메모·서점 정보)이 붙은 옛 작품을 그대로 두고 새 이름·경로만 옮긴다. 제목이 파일 이름 그대로였다면 제목도 새 이름으로 바꾼다.
+  function reconcileRenames() {
+    const sig = (f) => (f.size != null && f.size > 0 ? `${f.size}|${f.kind || ''}|${f.modifiedAt || ''}` : null);
+    const miss = new Map(), pres = new Map();
+    for (const f of state.files) { const g = sig(f); if (!g) continue; const m = f.missing ? miss : pres; if (!m.has(g)) m.set(g, []); m.get(g).push(f); }
+    let n = 0;
+    for (const [g, ms] of miss) {
+      const ps = pres.get(g); if (ms.length !== 1 || !ps || ps.length !== 1) continue;
+      const M = ms[0], N = ps[0]; if (M === N || N.lastReadAt || N.lastPage) continue;   // 새 파일에 이미 읽은 기록이 있으면 건드리지 않는다
+      const wa = workById(M.workId), wb = workById(N.workId); if (!wa) continue;
+      const oldStem = stem(M.name);
+      M.path = N.path; M.name = N.name; M.missing = false;
+      state.files = state.files.filter((f) => f !== N);
+      if (wb && wb !== wa && !filesOf(wb.id).length) state.works = state.works.filter((x) => x.id !== wb.id);
+      if (filesOf(wa.id).length === 1 && wa.title === oldStem && stem(N.name) !== oldStem) {
+        wa.title = stem(N.name); wa.titleKey = L.normalized(L.canonName(N.name)) || L.normalized(wa.title);
+        if (!wa.isbn && wa.fillState === 'nomatch') { delete wa.fillState; delete wa.fillVer; delete wa.fillCands; }   // 새 이름으로 서점 정보를 다시 찾게 한다
+      }
+      n++;
+    }
+    return n;
+  }
+
   function scan(folderPath, scanned, opts = {}) {
     const now = new Date().toISOString();
     let folder = state.folders.find((f) => key(f.path) === key(folderPath));
@@ -119,10 +143,11 @@ function createStore(dataDir) {
         if (g.files.length > 1) grouped += g.files.length;
       }
     }
+    const renamed = reconcileRenames();
     for (const w of state.works) if (w.autoProgress) recompute(w);
     folder.fileCount = state.files.filter((f) => isUnder(f.path, folderPath) && !f.missing).length;
     touch();
-    return { added: fresh.length, newWorks: addedWorks, grouped, missing, total: scanned.length };
+    return { added: fresh.length - renamed, newWorks: Math.max(0, addedWorks - renamed), grouped, missing: Math.max(0, missing - renamed), renamed, total: scanned.length };
   }
 
   // ---- 읽기 기록: 파일별 쪽수/마지막 쪽 → 작품 진행률 자동 계산 ----
