@@ -656,8 +656,11 @@ function pickMatchSeries(hint, candidates) {
   for (const c of candidates.filter((x) => x.sourceStatus === "live")) {
     const T = _norm(String(c.title || ""));
     if (!hint.seriesKeys.some((k) => T.includes(k)) || !T.includes(bk)) continue;
-    if (hint.needVol) { const tt = String(c.title), dm = tt.match(/(\d)\s*[-–]\s*(\d{1,2})(?!\d)/);   // '5-2' 이면 뒤의 숫자(부)가 같아야 한다
-      if (dm ? +dm[2] !== +hint.volume : !new RegExp("(?:^|[^0-9])0?" + String(+hint.volume) + "(?:[^0-9]|$)").test(tt)) continue; }   // 몇 번째 권인지 제목에서 확인되지 않으면 자동 저장하지 않는다
+    if (hint.needVol) { const tt = String(c.title);
+      const km = tt.match(/제\s*(\d)\s*권\s*(\d{1,2})?(?!\d)/), dm = tt.match(/(\d)\s*[-–]\s*(\d{1,2})(?!\d)/);   // '제5권 2' · '5-2' 는 뒤의 숫자(부)가 같아야 한다
+      if (km) { if ((hint.bookNo && +km[1] !== +hint.bookNo) || +(km[2] || 0) !== +hint.volume) continue; }
+      else if (dm) { if ((hint.bookNo && +dm[1] !== +hint.bookNo) || +dm[2] !== +hint.volume) continue; }
+      else if (!new RegExp("(?:^|[^0-9])0?" + String(+hint.volume) + "(?:[^0-9]|$)").test(tt)) continue; }   // 몇 번째 권인지 제목에서 확인되지 않으면 자동 저장하지 않는다
     if (hint.authorMust && !_authorTokens(c.author).some((a) => { const k = _nameKey(a); return k.length >= 2 && _nameKey(hint.authorMust).includes(k); })) continue;
     let sc = 0.9; if (hint.volume && new RegExp("(?:^|[^0-9])0?" + String(+hint.volume) + "(?:[^0-9]|$)").test(String(c.title))) sc += 0.03;
     if (hint.author && _authorTokens(c.author).some((a) => { const k = _nameKey(a); return k.length >= 2 && _nameKey(hint.author).includes(k); })) sc += 0.05;
@@ -706,8 +709,8 @@ function harryPotterHints(title, fileNames) {
     const stem = String(n || "").normalize("NFC").replace(/\.(?:pdf|epub|md|markdown)$/i, "");
     const m = stem.match(/해리\s*포터\s*(.*?)\s*(\d)\s*[-_]\s*(\d{1,2})(?!\d)/); if (!m) continue;
     const B = +m[2], P = +m[3]; const canon = HP_TITLES[B]; if (!canon) continue;
-    return [{ title: `해리포터와 ${canon}`, author: "", authorMust: "J. K. 롤링", volume: String(P), needVol: true, series: "HP", seriesKeys: ["해리포터"], book: _norm(canon),
-      queries: [`해리포터와 ${canon} ${B}-${P}`, `해리포터와 ${canon} ${P}`, `해리 포터와 ${canon} ${P}`, `해리포터와 ${canon}`] }];
+    return [{ title: `해리포터와 ${canon}`, author: "", authorMust: "J. K. 롤링", volume: String(P), bookNo: String(B), needVol: true, series: "HP", seriesKeys: ["해리포터"], book: _norm(canon),
+      queries: [`해리포터와 ${canon} 제${B}권 ${P}`, `해리포터와 ${canon} ${B}-${P}`, `해리포터와 ${canon} ${P}`, `해리 포터와 ${canon} ${P}`, `해리포터와 ${canon}`] }];
   }
   return [];
 }
