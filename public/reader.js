@@ -335,7 +335,7 @@ async function onHlClick(e) {
   if (mode === 'new') return saveSel(act);
   const id = R.hlEdit;
   if (act === 'del') { hideBar(); return delHl(id); }
-  try { const h = await TL().api('/api/hl/' + id, 'PUT', { color: act }); const i = R.hl.findIndex((x) => x.id === id); if (i >= 0) { R.hl[i] = h; drawHl(h.page); } hideBar(); if (R.tab === 'hl') renderToc(); } catch (er) { TL().toast(er.message, true); }
+  try { const old = (R.hl.find((x) => x.id === id) || {}).color; const h = await TL().api('/api/hl/' + id, 'PUT', { color: act }); const i = R.hl.findIndex((x) => x.id === id); if (i >= 0) { R.hl[i] = h; drawHl(h.page); } if (old && old !== act) pushUndo({ t: 'color', id, old }); hideBar(); if (R.tab === 'hl') renderToc(); } catch (er) { TL().toast(er.message, true); }
 }
 async function saveNote(id, note) {
   try { const h = await TL().api('/api/hl/' + id, 'PUT', { note }); const i = R.hl.findIndex((x) => x.id === id); if (i >= 0) R.hl[i] = h; if (R.tab === 'hl') renderToc(); } catch (er) { TL().toast(er.message, true); }
@@ -350,16 +350,35 @@ async function saveSel(color) {
   }
   const r = R; hideBar(); try { getSelection().removeAllRanges(); } catch {}
   if (!out.length) { TL().toast('칠할 글을 찾지 못했습니다.', true); return; }
+  const made = [];
   for (const o of out) {
-    try { const h = await TL().api('/api/hl', 'POST', { fileId: r.file.id, color, page: o.page, rects: o.rects, text: o.text }); r.hl.push(h); if (R === r) drawHl(o.page); }
+    try { const h = await TL().api('/api/hl', 'POST', { fileId: r.file.id, color, page: o.page, rects: o.rects, text: o.text }); r.hl.push(h); made.push(h.id); if (R === r) drawHl(o.page); }
     catch (er) { TL().toast('형광펜을 저장하지 못했습니다: ' + er.message, true); }
   }
+  if (made.length) (r.undo = r.undo || []).push({ t: 'add', ids: made });
   if (R === r && r.tab === 'hl') renderToc();
   const sv = $('#r-save', r.el); if (sv) { sv.textContent = '형광펜 저장됨'; clearTimeout(r.hlSv); r.hlSv = setTimeout(() => { if (sv) sv.textContent = ''; }, 1800); }
 }
+function pushUndo(u) { if (!R) return; (R.undo = R.undo || []).push(u); if (R.undo.length > 50) R.undo.shift(); }
+async function undoHl() {
+  const r = R; if (!r || !r.undo || !r.undo.length) { TL().toast('되돌릴 형광펜이 없습니다.'); return; }
+  const u = r.undo.pop();
+  try {
+    if (u.t === 'add') {
+      for (const id of u.ids) { const h = r.hl.find((x) => x.id === id); if (!h) continue; await TL().api('/api/hl/' + id, 'DELETE'); r.hl = r.hl.filter((x) => x.id !== id); drawHl(h.page); }
+    } else if (u.t === 'del') {
+      const o = u.h; const h = await TL().api('/api/hl', 'POST', { fileId: o.fileId || r.file.id, color: o.color, page: o.page, rects: o.rects, text: o.text });
+      let n = h; if (o.note) { try { n = await TL().api('/api/hl/' + h.id, 'PUT', { note: o.note }); } catch {} }
+      r.hl.push(n); drawHl(n.page);
+    } else if (u.t === 'color') {
+      const h = await TL().api('/api/hl/' + u.id, 'PUT', { color: u.old }); const i = r.hl.findIndex((x) => x.id === u.id); if (i >= 0) { r.hl[i] = h; drawHl(h.page); }
+    }
+    hideBar(); if (R === r && r.tab === 'hl') renderToc(); TL().toast('형광펜을 되돌렸습니다.');
+  } catch (er) { TL().toast(er.message, true); }
+}
 async function delHl(id) {
   const h = R.hl.find((x) => x.id === id); if (!h) return;
-  try { await TL().api('/api/hl/' + id, 'DELETE'); R.hl = R.hl.filter((x) => x.id !== id); drawHl(h.page); if (R.tab === 'hl') renderToc(); } catch (er) { TL().toast(er.message, true); }
+  try { await TL().api('/api/hl/' + id, 'DELETE'); R.hl = R.hl.filter((x) => x.id !== id); drawHl(h.page); pushUndo({ t: 'del', h }); if (R.tab === 'hl') renderToc(); } catch (er) { TL().toast(er.message, true); }
 }
 function hlMd() { const t = R.work.title; return `## ${t}\n` + R.hl.slice().sort((a, b) => a.page - b.page).map((h) => `- (p.${h.page}) ${h.text}${h.note ? ' — ' + h.note : ''}`).join('\n'); }
 async function copyHl() { try { await navigator.clipboard.writeText(hlMd()); TL().toast('이 책의 형광펜을 복사했습니다.'); } catch {} }
@@ -740,6 +759,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !document.getElementById('modal')) { const d = document.getElementById('mk-modal'); e.preventDefault(); if (d) d.remove(); else close(); return; }
   if (typing) return;
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'd' || e.key === 'D')) { e.preventDefault(); addHere(); return; }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); undoHl(); return; }
   if (e.key === 'ArrowRight') { e.preventDefault(); goTo(R.page + 1); }
   else if (e.key === 'ArrowLeft') { e.preventDefault(); goTo(R.page - 1); }
   else if (e.key === 'Home') { e.preventDefault(); goTo(1); }
