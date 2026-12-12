@@ -600,6 +600,7 @@ function seriesHints(title, fileNames, base) {
     if (!em && !hasAuthor) continue;
     let rest = t.replace(SERIES[0].re, "").replace(/송병현/g, " ").replace(/[_\-]+/g, " ");
     rest = cleanForSearch(rest).replace(/엑스포지멘터리/g, "").replace(/\s+/g, " ").trim();
+    rest = rest.replace(/새\s*버전\s*필요|구판/g, " ").replace(/(\S+?)전서\s+\1후서/g, "$1전후서").replace(/\s+/g, " ").trim();   // ‘고린도전서 고린도후서’ → 서점 제목은 ‘고린도전후서’
     if (rest.length < 2) continue;
     out.push({ title: "엑스포지멘터리 " + rest, author: "송병현", volume: "",
       queries: [...new Set([`엑스포지멘터리 ${rest}`, `${rest} 송병현`, `${rest} 엑스포지멘터리 송병현`])] });
@@ -632,21 +633,26 @@ const COMMENTARY = [
   { id: "ACCS", re: /교부들의\s*성경\s*주해/, label: "교부들의 성경 주해", keys: ["교부들의성경주해", "교부들의성경"], extra: ["교부들의 성경 주해 구약", "교부들의 성경 주해 신약", "분도 교부들의 성경 주해"] },
   { id: "ZECNT", re: /강해로\s*푸는/, label: "강해로 푸는 신약", keys: ["강해로푸는"], extra: ["강해로 푸는", "ZECNT"] },
   { id: "MAIN", re: /(?:^|[^가-힣])메인\s*아이디어/, label: "메인 아이디어 주석", keys: ["메인아이디어"], extra: ["메인아이디어"] },
+  { id: "TNTC", re: /(?:^|[^a-z])TNTC(?![a-z])/i, label: "틴데일 신약주석", keys: ["틴데일", "tntc"], extra: ["TNTC 틴데일 신약 주석", "틴데일 신약 주석 시리즈", "틴데일 주석"], byAuthor: true },
+  { id: "TOTC", re: /(?:^|[^a-z])TOTC(?![a-z])/i, label: "틴데일 구약주석", keys: ["틴데일", "totc"], extra: ["TOTC 틴데일 구약 주석", "틴데일 구약 주석 시리즈", "틴데일 주석"], byAuthor: true },
+  { id: "QA", re: /^\s*QA(?=[\s_])/i, label: "QA시스템 성경연구 시리즈", keys: ["qa시스템", "qa성경연구"], extra: ["QA 성경연구 시리즈", "QA시스템"] },
+  { id: "BKC", re: /(?:^|[^a-z])BKC(?![a-z])/i, label: "BKC 강해주석", keys: ["bkc"], extra: ["BKC 강해 주석 시리즈", "두란노 BKC 강해주석"], byAuthor: true },
+  { id: "LAB", re: /^\s*LAB(?=[\s_]|$)/i, label: "LAB 주석", keys: ["lab"], extra: ["LAB 주석 시리즈", "LAB 성경주석"] },
 ];
 function commentaryParts(name, id) {
   const parts = String(name).normalize("NFC").replace(/\.(?:pdf|epub|md|markdown)$/i, "").split("_").map((x) => x.trim()).filter(Boolean);
-  const strip = (x) => x.replace(/교부들의\s*성경\s*주해/g, " ").replace(/강해로\s*푸는(?:\s*신약)?/g, " ").replace(/(?:구약|신약)\s*\(\s*\d+\s*\)/g, " ").replace(/(?:^|\s)(?:HOW|WBC|BST)(?=\s|$)/gi, " ").replace(/메인\s*아이디어/g, " ").replace(/\bn\d{2}[a-z]?\b/gi, " ")
+  const strip = (x) => x.replace(/교부들의\s*성경\s*주해/g, " ").replace(/강해로\s*푸는(?:\s*신약)?/g, " ").replace(/(?:구약|신약)\s*\(\s*\d+\s*\)/g, " ").replace(/(?:^|\s)(?:HOW|WBC|BST|TNTC|TOTC|QA|BKC|LAB)(?=\s|$)/gi, " ").replace(/메인\s*아이디어/g, " ").replace(/\bn\d{2}[a-z]?\b/gi, " ")
     .replace(/\(\s*(?:상|중|하)\s*\)/g, " ").replace(/\b\d{1,3}\s*-\s*\d{1,3}\b(?=\s*[가-힣])/g, " ").replace(/^\s*\d{1,3}(?=\s|\(|$)/, " ")
     .replace(/\s*\d+\s*[:\-–]\s*\d+(?:\s*[:\-–]\s*\d+)?\s*$/, " ").replace(/[\(\)\[\]]/g, " ").replace(/\s+/g, " ").trim();
   let book = "", author = "";
-  const body = parts.filter((p) => !/^(?:HOW|WBC|BST)$/i.test(p));
+  const body = parts.filter((p) => !/^(?:HOW|WBC|BST|TNTC|TOTC|QA|BKC|LAB)$/i.test(p));
   if (body.length) book = strip(body[0]);
   if (body.length > 1) author = strip(body[body.length - 1]).replace(/[A-Za-z]\.?$/, "").trim();
   if (id === "MAIN") author = "";
   return { book, author };
 }
 function commentaryHints(title, fileNames) {
-  const names = [String(title || ""), ...(fileNames || []).map((n) => String(n).replace(/\.(?:pdf|epub|md|markdown)$/i, ""))];
+  const names = [...(fileNames || []).map((n) => String(n).replace(/\.(?:pdf|epub|md|markdown)$/i, "")), String(title || "")];   // 저자는 ‘_’ 뒤에 있으니 파일 이름을 먼저 본다
   for (const t of names) {
     const c = COMMENTARY.find((x) => x.re.test(t)); if (!c) continue;
     const { book, author } = commentaryParts(t, c.id);
@@ -654,7 +660,10 @@ function commentaryHints(title, fileNames) {
     const first = (BIBLE_BOOK_RE.find((b) => book.includes(b)) || book.split(/\s+/)[0]);
     const q = [`${c.label} ${first}`, `${first} ${c.label}`, ...c.extra.map((e) => `${e} ${first}`), ...(author ? [`${c.label} ${first} ${author}`, `${first} ${author}`] : [])];
     const vn = (String(t).match(/(?:구약|신약)\s*\(\s*(\d+)\s*\)/) || [])[1] || "";
-    return [{ title: `${c.label} ${book}`, author, volume: vn, series: c.id, seriesKeys: c.keys, book: first, queries: [...new Set(q.map((x) => cleanForSearch(x)).filter((x) => x.length >= 2))] }];
+    const hs = [{ title: `${c.label} ${book}`, author, volume: vn, series: c.id, seriesKeys: c.keys, book: first, queries: [...new Set(q.map((x) => cleanForSearch(x)).filter((x) => x.length >= 2))] }];
+    // 서점 제목에 시리즈 이름이 없는 경우(예: 틴데일은 ‘마태복음’으로만 올라 있음)를 위해, 저자가 파일 이름에 있으면 ‘성경 책 + 저자’로도 찾는다
+    if (c.byAuthor && author && author.length >= 2 && first) hs.push({ title: first, author, volume: vn, queries: [...new Set([`${first} ${author}`, `${c.label} ${first}`].map((x) => cleanForSearch(x)))] });
+    return hs;
   }
   return [];
 }
@@ -670,6 +679,7 @@ function pickMatchSeries(hint, candidates) {
       if (km) { if ((hint.bookNo && +km[1] !== +hint.bookNo) || +(km[2] || 0) !== +hint.volume) continue; }
       else if (dm) { if ((hint.bookNo && +dm[1] !== +hint.bookNo) || +dm[2] !== +hint.volume) continue; }
       else if (!new RegExp("(?:^|[^0-9])0?" + String(+hint.volume) + "(?:[^0-9]|$)").test(tt)) continue; }   // 몇 번째 권인지 제목에서 확인되지 않으면 자동 저장하지 않는다
+    if (hint.anyOf && !hint.anyOf.some((k) => T.includes(_norm(k)))) continue;
     if (hint.authorMust && !_authorTokens(c.author).some((a) => { const k = _nameKey(a); return k.length >= 2 && _nameKey(hint.authorMust).includes(k); })) continue;
     let sc = 0.9; if (hint.volume && new RegExp("(?:^|[^0-9])0?" + String(+hint.volume) + "(?:[^0-9]|$)").test(String(c.title))) sc += 0.03;
     if (hint.author && _authorTokens(c.author).some((a) => { const k = _nameKey(a); return k.length >= 2 && _nameKey(hint.author).includes(k); })) sc += 0.05;
@@ -711,6 +721,23 @@ function bibleSeriesHints(title, fileNames) {
   }
   return [];
 }
+// ---- 미쉬나(변순복 옮김): '[변순복] 미쉬나, 4권 너지킨(…)' = 미쉬나 4권(너지킨). 한길사판과 달리 저자 이름이 파일 이름에 앞에 붙어 있다 ----
+const MISHNAH_SEDER = { 1: ["저라임", "제라임", "제라임"], 2: ["모에이드", "모에드"], 3: ["나쉼", "나심"], 4: ["너지킨", "네지킨", "나지킨"], 5: ["코다쉼", "코다심", "코다쉬"], 6: ["토호로트", "토호봇", "토호롯"] };
+function mishnahHints(title, fileNames) {
+  for (const n of [...(fileNames || []), String(title || "")]) {
+    const t = String(n || "").normalize("NFC").replace(/\.(?:pdf|epub|md|markdown)$/i, "");
+    if (!/미쉬나|mishnah/i.test(t) || !/변순복/.test(t)) continue;
+    const m = t.match(/(\d)\s*권/); const num = m ? +m[1] : 0;
+    let seder = num ? MISHNAH_SEDER[num] : null;
+    if (!seder) for (const k of Object.keys(MISHNAH_SEDER)) if (MISHNAH_SEDER[k].some((x) => t.includes(x))) { seder = MISHNAH_SEDER[k]; break; }
+    const intro = /개론|가이드/.test(t);
+    const anyOf = intro ? ["개론", "가이드"] : seder ? [...seder, ...(num ? [num + "권"] : [])] : null;
+    if (!anyOf) continue;
+    const q = intro ? ["미쉬나 개론 변순복", "미쉬나 가이드 변순복", "미쉬나 개론"] : [`미쉬나 ${seder[0]} 변순복`, `미쉬나 ${num ? num + "권 " : ""}${seder[0]}`, `${seder[0]} 변순복`, ...seder.slice(1).map((x) => `미쉬나 ${x} 변순복`)];
+    return [{ title: "미쉬나 " + (intro ? "개론" : seder[0]), author: "변순복", volume: num ? String(num) : "", series: "MISHNAH", seriesKeys: ["미쉬나", "mishnah"], book: "미쉬나", authorMust: "변순복", anyOf, queries: [...new Set(q)] }];
+  }
+  return [];
+}
 // ---- 해리포터: '(SJ) 해리포터 불사조 기사단5-1' = 5권(불사조 기사단)의 1부. 한국어판은 한 권이 여러 책으로 나뉘어 있다 ----
 const HP_TITLES = ["", "마법사의 돌", "비밀의 방", "아즈카반의 죄수", "불의 잔", "불사조 기사단", "혼혈 왕자", "죽음의 성물"];
 function harryPotterHints(title, fileNames) {
@@ -731,4 +758,4 @@ function pickReview(workTitle, candidates) {
   return out;
 }
 
-module.exports = { harryPotterHints, bibleSeriesHints, pickReview, yes24Search, nlTitleSearch, volTitle, normalizePdfTitle, seriesTags, parseTocText, normIsbn, findIsbns, lookupIsbn, magazineInfo, commentaryHints, pickMatchSeries, seriesHints, parseFileName, fileHint, pickMatchHint,  titleScore, matchScore, cleanForSearch, queryVariants, pickMatch,  canonName, searchBookstores, bibleSeed, categorySeed, groupPdfFiles, inferDocumentType, normalized, displayTitle, stripInitials, extractPartNumber };
+module.exports = { mishnahHints, harryPotterHints, bibleSeriesHints, pickReview, yes24Search, nlTitleSearch, volTitle, normalizePdfTitle, seriesTags, parseTocText, normIsbn, findIsbns, lookupIsbn, magazineInfo, commentaryHints, pickMatchSeries, seriesHints, parseFileName, fileHint, pickMatchHint,  titleScore, matchScore, cleanForSearch, queryVariants, pickMatch,  canonName, searchBookstores, bibleSeed, categorySeed, groupPdfFiles, inferDocumentType, normalized, displayTitle, stripInitials, extractPartNumber };
