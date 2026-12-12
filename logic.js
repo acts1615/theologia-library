@@ -627,7 +627,7 @@ function magazineInfo(title, fileNames) {
 // 작품 이름만으로 시리즈가 정해진다. 저자가 달라도(또는 없어도) 시리즈 이름 + 성경 책 이름으로 서점에서 찾는다.
 const BIBLE_BOOK_RE = (() => { try { return require("./classify.js").BOOKS; } catch { return []; } })();
 const COMMENTARY = [
-  { id: "HOW", re: /^\s*HOW(?=[\s_]|$)(?!\s*to\b)/i, label: "HOW 주석", keys: ["how주석", "how성경주석"], extra: ["두란노 HOW 주석", "HOW 주석 시리즈"] },
+  { id: "HOW", re: /^\s*HOW(?=[\s_]|$)(?!\s*to\b)/i, label: "HOW 주석", keys: ["how주석", "how성경주석", "어떻게설교할것인가"], extra: ["두란노 HOW 주석", "HOW 주석 시리즈", "어떻게 설교할 것인가"] },
   { id: "WBC", re: /(?:^|[^a-z])WBC(?![a-z])/i, label: "WBC 성경주석", keys: ["wbc"], pubKeys: ["솔로몬"], byAuthor: true, extra: ["WBC 주석", "WORD BIBLICAL COMMENTARY", "WBC 성경주석 시리즈"] },
   { id: "BST", re: /(?:^|[^a-z])BST(?![a-z])/i, label: "BST 강해 시리즈", keys: ["bst"], extra: ["BST 시리즈", "BST 성경 강해", "IVP BST"] },
   { id: "ACCS", re: /교부들의\s*성경\s*주해/, label: "교부들의 성경 주해", keys: ["교부들의성경주해", "교부들의성경"], extra: ["교부들의 성경 주해 구약", "교부들의 성경 주해 신약", "분도 교부들의 성경 주해"] },
@@ -658,7 +658,8 @@ function commentaryHints(title, fileNames) {
     const c = COMMENTARY.find((x) => x.re.test(t)); if (!c) continue;
     const { book, author } = commentaryParts(t, c.id);
     if (book.length < 2) continue;
-    const first = (BIBLE_BOOK_RE.find((b) => book.includes(b)) || book.split(/\s+/)[0]);
+    let first = (BIBLE_BOOK_RE.find((b) => book.includes(b)) || book.split(/\s+/)[0]);
+    const cb = book.replace(/(\S+?)전서\s+\1후서/g, "$1전후서"); if (cb !== book) first = cb.split(/\s+/)[0];   // ‘데살로니가전서 데살로니가후서’ → 서점 제목은 ‘데살로니가전후서’
     const q = [`${c.label} ${first}`, `${first} ${c.label}`, ...c.extra.map((e) => `${e} ${first}`), ...(author ? [`${c.label} ${first} ${author}`, `${first} ${author}`] : [])];
     const vn = (String(t).match(/(?:구약|신약)\s*\(\s*(\d+)\s*\)/) || [])[1] || "";
     const part = (String(t).match(/\(\s*(상|중|하)\s*\)/) || [])[1] || "";
