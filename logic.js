@@ -389,6 +389,15 @@ function normalized(value) {
 }
 
 // ---- 표시용 제목: 파일명에서 확장자·권 표시·스캔 표기를 걷어낸다 ----
+// 제목에 붙은 분류 이니셜(SJ·SH, 괄호형 JY·CS·JP 포함)을 뺀다. 파일 이름은 건드리지 않는다.
+function stripInitials(t) {
+  let x = String(t || '').normalize('NFC');
+  x = x.replace(/[(（]\s*(?:SJ|SH|JY|CS|JP)\s*[)）]/gi, ' ');
+  x = x.replace(/^\s*(?:SJ|SH)(?=[\s_]+\S)/i, ' ');
+  x = x.replace(/(?<=[가-힣0-9)\]\s_])(?:SJ|SH)\s*$/i, ' ');
+  x = x.replace(/\s+/g, ' ').trim();
+  return x || String(t || '').trim();
+}
 function displayTitle(name) {
   let t = String(name).normalize('NFC').replace(/\.(?:pdf|epub|md|markdown)$/i, '');
   t = t.replace(/[\[(（【][^\])）】]*(?:scan|scanned|ocr|ebook|e-book|스캔|완역|개정|복사)[^\])）】]*[\])）】]/gi, ' ');
@@ -396,7 +405,7 @@ function displayTitle(name) {
   t = t.replace(/(?:^|[\s._-])제?\s*\d+\s*(?:권|부|편)(?=$|[\s._-])/g, ' ');
   t = t.replace(/(?:^|[\s._-])(?:상권|하권)(?=$|[\s._-])/g, ' ');
   t = t.replace(/_+/g, ' ').replace(/[\s\-–.]+$/, '').replace(/^[\s\-–.]+/, '').replace(/\s+/g, ' ').trim();
-  return t || String(name).replace(/\.(?:pdf|epub|md|markdown)$/i, '');
+  return stripInitials(t || String(name).replace(/\.(?:pdf|epub|md|markdown)$/i, ''));
 }
 
 // 권 번호가 있는 책의 제목: '이사야 2권' 처럼 권이 제목에 남게 한다 (파일 이름에서 권 표기가 빠지는 경우를 보충)
@@ -722,4 +731,4 @@ function pickReview(workTitle, candidates) {
   return out;
 }
 
-module.exports = { harryPotterHints, bibleSeriesHints, pickReview, yes24Search, nlTitleSearch, volTitle, normalizePdfTitle, seriesTags, parseTocText, normIsbn, findIsbns, lookupIsbn, magazineInfo, commentaryHints, pickMatchSeries, seriesHints, parseFileName, fileHint, pickMatchHint,  titleScore, matchScore, cleanForSearch, queryVariants, pickMatch,  canonName, searchBookstores, bibleSeed, categorySeed, groupPdfFiles, inferDocumentType, normalized, displayTitle, extractPartNumber };
+module.exports = { harryPotterHints, bibleSeriesHints, pickReview, yes24Search, nlTitleSearch, volTitle, normalizePdfTitle, seriesTags, parseTocText, normIsbn, findIsbns, lookupIsbn, magazineInfo, commentaryHints, pickMatchSeries, seriesHints, parseFileName, fileHint, pickMatchHint,  titleScore, matchScore, cleanForSearch, queryVariants, pickMatch,  canonName, searchBookstores, bibleSeed, categorySeed, groupPdfFiles, inferDocumentType, normalized, displayTitle, stripInitials, extractPartNumber };

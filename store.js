@@ -76,6 +76,18 @@ function createStore(dataDir) {
   }
   // 파일 이름만 바뀐 경우를 알아본다: 크기·수정 시각이 같은 '없어진 파일' 하나와 '새 파일' 하나를 같은 파일로 보고,
   // 기록(읽은 쪽·형광펜·메모·서점 정보)이 붙은 옛 작품을 그대로 두고 새 이름·경로만 옮긴다. 제목이 파일 이름 그대로였다면 제목도 새 이름으로 바꾼다.
+  // 이미 만들어진 제목에서 SJ·SH 이니셜을 뺀다(제목만 바꾸고 파일 이름은 그대로 둔다).
+  function cleanTitles() {
+    let n = 0;
+    for (const w of state.works) {
+      const t = L.stripInitials(w.title);
+      if (t && t !== w.title) {
+        w.title = t; w.titleKey = L.normalized(L.stripInitials(w.titleKey || '')) || L.normalized(t); n++;
+        if (!w.isbn && w.fillState === 'nomatch') { delete w.fillState; delete w.fillVer; delete w.fillCands; }
+      }
+    }
+    return n;
+  }
   function reconcileRenames() {
     const sig = (f) => (f.size != null && f.size > 0 ? `${f.size}|${(String(f.name || f.path || '').match(/\.([A-Za-z0-9]+)$/) || [, ''])[1].toLowerCase()}|${f.modifiedAt || ''}` : null);   // kind 는 옛 기록에 없으므로 확장자로 본다
     const miss = new Map(), pres = new Map();
@@ -90,7 +102,7 @@ function createStore(dataDir) {
       state.files = state.files.filter((f) => f !== N);
       if (wb && wb !== wa && !filesOf(wb.id).length) state.works = state.works.filter((x) => x.id !== wb.id);
       if (filesOf(wa.id).length === 1 && wa.title === oldStem && stem(N.name) !== oldStem) {
-        wa.title = stem(N.name); wa.titleKey = L.normalized(L.canonName(N.name)) || L.normalized(wa.title);
+        wa.title = L.stripInitials(stem(N.name)); wa.titleKey = L.normalized(L.canonName(wa.title)) || L.normalized(wa.title);
         if (!wa.isbn && wa.fillState === 'nomatch') { delete wa.fillState; delete wa.fillVer; delete wa.fillCands; }   // 새 이름으로 서점 정보를 다시 찾게 한다
       }
       n++;
@@ -127,8 +139,8 @@ function createStore(dataDir) {
       const byTitleKey = new Map(); for (const x of state.works) if (!byTitleKey.has(x.titleKey)) byTitleKey.set(x.titleKey, x);
       for (const g of L.groupPdfFiles(canon)) {
         const first = g.files[0];
-        const title = stem(first.origName);
-        const tkey = L.normalized(g.title) || L.normalized(title);
+        const title = L.stripInitials(stem(first.origName));
+        const tkey = L.normalized(L.stripInitials(g.title)) || L.normalized(title);
         let w = byTitleKey.get(tkey);
         if (!w) { w = newWork(title, first, { review: g.files.length > 1 }); w.titleKey = tkey; byTitleKey.set(tkey, w); addedWorks++; }
         else if (g.files.length > 0 && filesOf(w.id).length > 0) w.review = w.review || false;
@@ -144,6 +156,7 @@ function createStore(dataDir) {
       }
     }
     const renamed = reconcileRenames();
+    cleanTitles();
     for (const w of state.works) if (w.autoProgress) recompute(w);
     folder.fileCount = state.files.filter((f) => isUnder(f.path, folderPath) && !f.missing).length;
     touch();
@@ -397,6 +410,7 @@ function createStore(dataDir) {
   function snapshot() { return { version: VERSION, folders: state.folders, works: state.works, files: state.files }; }
 
   try { splitVolumes(); } catch {}
+  try { if (cleanTitles()) touch(); } catch {}
   return { addAdhoc, keepAdhoc, pruneTemp, removeAdhoc, fileById, setFilePages, setFileProgress, setFileMarks, scan, updateWork, mergeWorks, detachFile, moveFile, deleteWork, removeFolder, applyCandidate, fillEmpty, markSkip, classifyAll, confirmClass, filesOfWork, snapshot, raw, restore, flush, workById };
 }
 
