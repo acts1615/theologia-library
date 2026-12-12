@@ -104,6 +104,7 @@ function createStore(dataDir) {
       if (filesOf(wa.id).length === 1 && wa.title === oldStem && stem(N.name) !== oldStem) {
         wa.title = L.stripInitials(stem(N.name)); wa.titleKey = L.normalized(L.canonName(wa.title)) || L.normalized(wa.title);
         if (!wa.isbn && wa.fillState === 'nomatch') { delete wa.fillState; delete wa.fillVer; delete wa.fillCands; }   // 새 이름으로 서점 정보를 다시 찾게 한다
+        else if (wa.isbn || wa.fillState === 'done') wa.recheck = true;   // 이미 채워진 정보도 새 제목으로 다시 확인한다(‘서점 정보로 채우기’를 누르면)
       }
       n++;
     }
@@ -337,6 +338,18 @@ function createStore(dataDir) {
     }
     touch(); return w;
   }
+  // 이름이 바뀐 책의 서점 정보를 새 제목 검색 결과로 바꾼다(제목·메모·읽기 기록은 그대로).
+  function replaceBookstore(wid, c) {
+    const w = workById(wid); if (!w) return null;
+    delete w.recheck; w.fillState = 'done'; w.fillVer = 6; delete w.fillCands;
+    if (c) {
+      w.author = c.author && c.author !== '저자 미상' ? c.author : ''; w.publisher = c.publisher || ''; w.isbn = c.isbn || '';
+      w.coverUrl = c.coverUrl || ''; w.storeUrl = c.productUrl || ''; w.source = c.providerLabel || c.provider || '';
+      w.year = c.publishedAt ? String(c.publishedAt).slice(0, 4) : ''; w.blurb = c.description ? String(c.description).slice(0, 400) : '';
+    }
+    touch(); return w;
+  }
+  function clearRecheck(wid) { const w = workById(wid); if (w) { delete w.recheck; touch(); } return w; }
   function filesOfWork(wid) { return state.files.filter((f) => f.workId === wid); }
   // 자동 분류: 사용자가 직접 지정한 값(classSource/bibleSource === 'manual')은 건드리지 않는다.
   const CLS_VER = 8;
@@ -411,7 +424,7 @@ function createStore(dataDir) {
 
   try { splitVolumes(); } catch {}
   try { if (cleanTitles()) touch(); } catch {}
-  return { addAdhoc, keepAdhoc, pruneTemp, removeAdhoc, fileById, setFilePages, setFileProgress, setFileMarks, scan, updateWork, mergeWorks, detachFile, moveFile, deleteWork, removeFolder, applyCandidate, fillEmpty, markSkip, classifyAll, confirmClass, filesOfWork, snapshot, raw, restore, flush, workById };
+  return { addAdhoc, keepAdhoc, pruneTemp, removeAdhoc, fileById, setFilePages, setFileProgress, setFileMarks, scan, updateWork, mergeWorks, detachFile, moveFile, deleteWork, removeFolder, applyCandidate, fillEmpty, replaceBookstore, clearRecheck, markSkip, classifyAll, confirmClass, filesOfWork, snapshot, raw, restore, flush, workById };
 }
 
 module.exports = { createStore };

@@ -791,7 +791,7 @@ async function rescan(folder, silent, more) {
 }
 function fillStats() {
   const w = S.lib.works; let ok = 0, miss = 0, wait = 0, skip = 0;
-  for (const x of w) { if (x.isbn || x.fillState === 'done') ok++; else if (x.fillState === 'skip') skip++; else if (x.fillState === 'nomatch') miss++; else wait++; }
+  for (const x of w) { if (x.recheck) wait++; else if (x.isbn || x.fillState === 'done') ok++; else if (x.fillState === 'skip') skip++; else if (x.fillState === 'nomatch') miss++; else wait++; }
   const cand = w.filter((x) => x.fillState === 'nomatch' && !x.isbn && (x.fillCands || []).length).length;
   return { total: w.length - skip, ok, miss, wait, skip, cand };
 }
