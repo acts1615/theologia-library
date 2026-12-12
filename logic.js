@@ -628,7 +628,7 @@ function magazineInfo(title, fileNames) {
 const BIBLE_BOOK_RE = (() => { try { return require("./classify.js").BOOKS; } catch { return []; } })();
 const COMMENTARY = [
   { id: "HOW", re: /^\s*HOW(?=[\s_]|$)(?!\s*to\b)/i, label: "HOW 주석", keys: ["how주석", "how성경주석"], extra: ["두란노 HOW 주석", "HOW 주석 시리즈"] },
-  { id: "WBC", re: /(?:^|[^a-z])WBC(?![a-z])/i, label: "WBC 성경주석", keys: ["wbc"], extra: ["WBC 주석", "WORD BIBLICAL COMMENTARY"] },
+  { id: "WBC", re: /(?:^|[^a-z])WBC(?![a-z])/i, label: "WBC 성경주석", keys: ["wbc"], pubKeys: ["솔로몬"], byAuthor: true, extra: ["WBC 주석", "WORD BIBLICAL COMMENTARY", "WBC 성경주석 시리즈"] },
   { id: "BST", re: /(?:^|[^a-z])BST(?![a-z])/i, label: "BST 강해 시리즈", keys: ["bst"], extra: ["BST 시리즈", "BST 성경 강해", "IVP BST"] },
   { id: "ACCS", re: /교부들의\s*성경\s*주해/, label: "교부들의 성경 주해", keys: ["교부들의성경주해", "교부들의성경"], extra: ["교부들의 성경 주해 구약", "교부들의 성경 주해 신약", "분도 교부들의 성경 주해"] },
   { id: "ZECNT", re: /강해로\s*푸는/, label: "강해로 푸는 신약", keys: ["강해로푸는"], extra: ["강해로 푸는", "ZECNT"] },
@@ -641,7 +641,7 @@ const COMMENTARY = [
 ];
 function commentaryParts(name, id) {
   const parts = String(name).normalize("NFC").replace(/\.(?:pdf|epub|md|markdown)$/i, "").split("_").map((x) => x.trim()).filter(Boolean);
-  const strip = (x) => x.replace(/교부들의\s*성경\s*주해/g, " ").replace(/강해로\s*푸는(?:\s*신약)?/g, " ").replace(/(?:구약|신약)\s*\(\s*\d+\s*\)/g, " ").replace(/(?:^|\s)(?:HOW|WBC|BST|TNTC|TOTC|QA|BKC|LAB)(?=\s|$)/gi, " ").replace(/메인\s*아이디어/g, " ").replace(/\bn\d{2}[a-z]?\b/gi, " ")
+  const strip = (x) => x.replace(/\(\s*\d\s*\)\s*$/, " ").replace(/교부들의\s*성경\s*주해/g, " ").replace(/강해로\s*푸는(?:\s*신약)?/g, " ").replace(/(?:구약|신약)\s*\(\s*\d+\s*\)/g, " ").replace(/(?:^|\s)(?:HOW|WBC|BST|TNTC|TOTC|QA|BKC|LAB)(?=\s|$)/gi, " ").replace(/메인\s*아이디어/g, " ").replace(/\bn\d{2}[a-z]?\b/gi, " ")
     .replace(/\(\s*(?:상|중|하)\s*\)/g, " ").replace(/\b\d{1,3}\s*-\s*\d{1,3}\b(?=\s*[가-힣])/g, " ").replace(/^\s*\d{1,3}(?=\s|\(|$)/, " ")
     .replace(/\s*\d+\s*[:\-–]\s*\d+(?:\s*[:\-–]\s*\d+)?\s*$/, " ").replace(/[\(\)\[\]]/g, " ").replace(/\s+/g, " ").trim();
   let book = "", author = "";
@@ -649,6 +649,7 @@ function commentaryParts(name, id) {
   if (body.length) book = strip(body[0]);
   if (body.length > 1) author = strip(body[body.length - 1]).replace(/[A-Za-z]\.?$/, "").trim();
   if (id === "MAIN") author = "";
+  const dm = book.match(/^(.*?)\s+[-–]\s+(.+)$/); if (dm && id !== "MAIN") { book = dm[1].trim(); if (!author) author = dm[2].replace(/[A-Za-z]\.?$/, "").trim(); }
   return { book, author };
 }
 function commentaryHints(title, fileNames) {
@@ -660,9 +661,10 @@ function commentaryHints(title, fileNames) {
     const first = (BIBLE_BOOK_RE.find((b) => book.includes(b)) || book.split(/\s+/)[0]);
     const q = [`${c.label} ${first}`, `${first} ${c.label}`, ...c.extra.map((e) => `${e} ${first}`), ...(author ? [`${c.label} ${first} ${author}`, `${first} ${author}`] : [])];
     const vn = (String(t).match(/(?:구약|신약)\s*\(\s*(\d+)\s*\)/) || [])[1] || "";
-    const hs = [{ title: `${c.label} ${book}`, author, volume: vn, series: c.id, seriesKeys: c.keys, book: first, queries: [...new Set(q.map((x) => cleanForSearch(x)).filter((x) => x.length >= 2))] }];
+    const part = (String(t).match(/\(\s*(상|중|하)\s*\)/) || [])[1] || "";
+    const hs = [{ title: `${c.label} ${book}`, author, volume: vn, series: c.id, seriesKeys: c.keys, pubKeys: c.pubKeys, part, book: first, queries: [...new Set([...q, ...(part ? [`${c.label} ${first} ${part}`, `${first} ${part}${author ? " " + author : ""}`] : [])].map((x) => cleanForSearch(x)).filter((x) => x.length >= 2))] }];
     // 서점 제목에 시리즈 이름이 없는 경우(예: 틴데일은 ‘마태복음’으로만 올라 있음)를 위해, 저자가 파일 이름에 있으면 ‘성경 책 + 저자’로도 찾는다
-    if (c.byAuthor && author && author.length >= 2 && first) hs.push({ title: first, author, volume: vn, queries: [...new Set([`${first} ${author}`, `${c.label} ${first}`].map((x) => cleanForSearch(x)))] });
+    if (c.byAuthor && author && author.length >= 2 && first) hs.push({ title: first, author, volume: vn, part, queries: [...new Set([`${first} ${author}`, `${c.label} ${first}`, ...(part ? [`${first} ${part} ${author}`] : [])].map((x) => cleanForSearch(x)))] });
     return hs;
   }
   return [];
@@ -673,7 +675,9 @@ function pickMatchSeries(hint, candidates) {
   let best = null;
   for (const c of candidates.filter((x) => x.sourceStatus === "live")) {
     const T = _norm(String(c.title || ""));
-    if (!hint.seriesKeys.some((k) => T.includes(k)) || !T.includes(bk)) continue;
+    const pubOK = hint.pubKeys && hint.pubKeys.some((k) => _norm(String(c.publisher || "")).includes(_norm(k)));
+    if (!(hint.seriesKeys.some((k) => T.includes(k)) || pubOK) || !T.includes(bk)) continue;
+    if (hint.part && !new RegExp("[(\\s]\\s*" + hint.part + "\\s*[)\\s]?").test(String(c.title) + " ")) continue;
     if (hint.needVol) { const tt = String(c.title);
       const km = tt.match(/제\s*(\d)\s*권\s*(\d{1,2})?(?!\d)/), dm = tt.match(/(\d)\s*[-–]\s*(\d{1,2})(?!\d)/);   // '제5권 2' · '5-2' 는 뒤의 숫자(부)가 같아야 한다
       if (km) { if ((hint.bookNo && +km[1] !== +hint.bookNo) || +(km[2] || 0) !== +hint.volume) continue; }
@@ -699,6 +703,7 @@ function pickMatchHint(hint, candidates) {
     const toks = _authorTokens(c.author);
     const authorOK = hA && toks.some((t) => { const k = _nameKey(t); return k.length >= 2 && (hA.includes(k) || k.includes(hA)); });
     if (!authorOK) continue;
+    if (hint.part && !new RegExp("[(\\s]\\s*" + hint.part + "\\s*(?:[)\\s]|$)").test(String(c.title))) continue;
     const sc = Math.max(titleScore(hT, T), titleScore(hTnp, T), (T.length >= 3 && (hTnp.includes(T) || T.includes(hTnp)) && hTnp.length >= 3) ? 0.85 : 0);
     if (sc < 0.8) continue;
     const vol = hint.volume && /^\d+$/.test(hint.volume) && new RegExp("(^|[^0-9])" + hint.volume + "([^0-9]|$)").test(String(c.title)) ? 0.05 : 0;
