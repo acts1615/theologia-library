@@ -677,7 +677,8 @@ function pickMatchSeries(hint, candidates) {
   for (const c of candidates.filter((x) => x.sourceStatus === "live")) {
     const T = _norm(String(c.title || ""));
     const pubOK = hint.pubKeys && hint.pubKeys.some((k) => _norm(String(c.publisher || "")).includes(_norm(k)));
-    if (!(hint.seriesKeys.some((k) => T.includes(k)) || pubOK) || !T.includes(bk)) continue;
+    if (hint.pubMust) { if (!hint.pubMust.some((k) => _norm(String(c.publisher || "")).includes(_norm(k))) || !T.includes(bk)) continue; }   // 제목에 시리즈 이름이 없는 시리즈는 출판사로 가른다
+    else if (!(hint.seriesKeys.some((k) => T.includes(k)) || pubOK) || !T.includes(bk)) continue;
     if (hint.part && !new RegExp("[(\\s]\\s*" + hint.part + "\\s*[)\\s]?").test(String(c.title) + " ")) continue;
     if (hint.needVol) { const tt = String(c.title);
       const km = tt.match(/제\s*(\d)\s*권\s*(\d{1,2})?(?!\d)/), dm = tt.match(/(\d)\s*[-–]\s*(\d{1,2})(?!\d)/);   // '제5권 2' · '5-2' 는 뒤의 숫자(부)가 같아야 한다
@@ -721,9 +722,28 @@ function bibleSeriesHints(title, fileNames) {
     const bi = toks.findIndex((t, i) => i > 0 && BIBLE_BOOK_RE.includes(t.replace(/\d+$/, "")));
     if (bi < 1) continue;
     const series = toks.slice(0, bi).join(" "), book = toks[bi].replace(/\d+$/, "");
-    if (series.length < 3 || BIBLE_BOOK_RE.some((b) => series.includes(b))) continue;
+    if (series.length < 3 || BIBLE_BOOK_RE.some((b) => series.includes(b)) || /현대성서주석/.test(series)) continue;
     return [{ title: series + " " + book, author: "", volume: "", series: "BIBLESERIES", seriesKeys: [_norm(series)], book,
       queries: [...new Set([`${book} ${series}`, `${series} ${book}`, `${book}(${series})`])] }];
+  }
+  return [];
+}
+// ---- 현대성서주석(한국장로교출판사): 서점 제목은 '고린도전서'처럼 책 이름뿐이라 시리즈 이름으로는 못 찾는다. 책 이름 + 출판사로 가린다 ----
+const HS_ABBR = [
+  [/^삼상하$/, "사무엘상하", "사무엘", null], [/^스느$/, "에스라 느헤미야", "에스라", null], [/^사1\D*39$/, "이사야", "이사야", ["1-39"]], [/^사\D*40\D*66$/, "이사야", "이사야", ["40-66"]],
+  [/^애가$/, "예레미야애가", "예레미야애가", null], [/^요한123서$/, "요한1,2,3서", "요한", ["123서"]], [/^데살로니가전후서$/, "데살로니가전후서", "데살로니가전후서", null],
+];
+function hyunseongHints(title, fileNames) {
+  for (const n of [...(fileNames || []), String(title || "")]) {
+    let t = String(n || "").normalize("NFC").replace(/\.(?:pdf|epub|md|markdown)$/i, ""); if (!/현대성서주석/.test(t)) continue;
+    t = t.replace(/현대성서주석/g, " ").replace(/\bn\d{2}[a-z]?\b/gi, " ").replace(/_/g, " ").replace(/\s+/g, " ").trim();
+    const [bp, ap] = t.split(/\s+-\s+/); let book = (bp || "").trim(); if (book.length < 2) continue;
+    const author = (ap || "").replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+    const compact = book.replace(/[\s,._]/g, ""); let full = book, first = book.split(/\s+/)[0], anyOf = null;
+    for (const [re, f, fi, ao] of HS_ABBR) if (re.test(compact)) { full = f; first = fi; anyOf = ao; break; }
+    if (/^요한1/.test(compact) && /서$/.test(compact)) { full = "요한1,2,3서"; first = "요한"; anyOf = ["123서"]; }
+    const q = [`${full} 한국장로교출판사`, `현대성서주석 ${full}`, ...(author ? [`${full} ${author}`] : []), `${first} 한국장로교출판사`];
+    return [{ title: "현대성서주석 " + full, author, volume: "", series: "HYUNSEONG", seriesKeys: ["현대성서주석"], pubMust: ["한국장로교출판사"], anyOf, book: first, queries: [...new Set(q.map((x) => cleanForSearch(x)).filter((x) => x.length >= 2))] }];
   }
   return [];
 }
@@ -764,4 +784,4 @@ function pickReview(workTitle, candidates) {
   return out;
 }
 
-module.exports = { mishnahHints, harryPotterHints, bibleSeriesHints, pickReview, yes24Search, nlTitleSearch, volTitle, normalizePdfTitle, seriesTags, parseTocText, normIsbn, findIsbns, lookupIsbn, magazineInfo, commentaryHints, pickMatchSeries, seriesHints, parseFileName, fileHint, pickMatchHint,  titleScore, matchScore, cleanForSearch, queryVariants, pickMatch,  canonName, searchBookstores, bibleSeed, categorySeed, groupPdfFiles, inferDocumentType, normalized, displayTitle, stripInitials, extractPartNumber };
+module.exports = { hyunseongHints, mishnahHints, harryPotterHints, bibleSeriesHints, pickReview, yes24Search, nlTitleSearch, volTitle, normalizePdfTitle, seriesTags, parseTocText, normIsbn, findIsbns, lookupIsbn, magazineInfo, commentaryHints, pickMatchSeries, seriesHints, parseFileName, fileHint, pickMatchHint,  titleScore, matchScore, cleanForSearch, queryVariants, pickMatch,  canonName, searchBookstores, bibleSeed, categorySeed, groupPdfFiles, inferDocumentType, normalized, displayTitle, stripInitials, extractPartNumber };

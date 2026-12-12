@@ -79,6 +79,9 @@ function createStore(dataDir) {
   // 이미 만들어진 제목에서 SJ·SH 이니셜을 뺀다(제목만 바꾸고 파일 이름은 그대로 둔다).
   function cleanTitles() {
     let n = 0;
+    for (const w of state.works) {   // 현대성서주석인데 출판사가 한국장로교출판사가 아니면 다른 책이 붙었을 수 있으니 다시 확인한다
+      if (/현대성서주석/.test(w.title) && w.isbn && w.publisher && !/한국장로교출판사/.test(w.publisher) && !w.recheck) { w.recheck = true; n++; }
+    }
     for (const w of state.works) {
       const t = L.stripInitials(w.title);
       if (t && t !== w.title) {

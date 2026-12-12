@@ -108,7 +108,7 @@ function createServer({ publicDir, dataDir, settingsDirs = [], restart = null })
           const byTitle = async () => {
             const fnames = store.filesOfWork(wid).map((f) => f.name);
             const hint0 = L.fileHint(fnames);
-            const sh = [...L.seriesHints(w.title, fnames, hint0 || w), ...L.commentaryHints(w.title, fnames), ...L.bibleSeriesHints(w.title, fnames), ...L.harryPotterHints(w.title, fnames), ...L.mishnahHints(w.title, fnames)];
+            const sh = [...L.seriesHints(w.title, fnames, hint0 || w), ...L.commentaryHints(w.title, fnames), ...L.bibleSeriesHints(w.title, fnames), ...L.harryPotterHints(w.title, fnames), ...L.mishnahHints(w.title, fnames), ...L.hyunseongHints(w.title, fnames)];
             const hints = [...sh, ...(hint0 ? [hint0] : []), ...(hint0 && hint0.alt ? [hint0.alt] : [])];
             const plan = hints.length ? hints.flatMap((h) => h.queries.map((q) => ({ q, h }))) : L.queryVariants(w.title).map((q) => ({ q, h: null }));
             const pool = [];
