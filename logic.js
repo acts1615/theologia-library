@@ -637,7 +637,7 @@ const COMMENTARY = [
   { id: "TOTC", re: /(?:^|[^a-z])TOTC(?![a-z])/i, label: "틴데일 구약주석", keys: ["틴데일", "totc"], extra: ["TOTC 틴데일 구약 주석", "틴데일 구약 주석 시리즈", "틴데일 주석"], byAuthor: true },
   { id: "QA", re: /^\s*QA(?=[\s_])/i, label: "QA시스템 성경연구 시리즈", keys: ["qa시스템", "qa성경연구"], extra: ["QA 성경연구 시리즈", "QA시스템"] },
   { id: "BKC", re: /(?:^|[^a-z])BKC(?![a-z])/i, label: "BKC 강해주석", keys: ["bkc"], extra: ["BKC 강해 주석 시리즈", "두란노 BKC 강해주석"], byAuthor: true },
-  { id: "LAB", re: /^\s*LAB(?=[\s_]|$)/i, label: "LAB 주석", keys: ["lab"], extra: ["LAB 주석 시리즈", "LAB 성경주석"] },
+  { id: "LAB", re: /^\s*LAB(?=[\s_]|$)/i, label: "LAB 주석시리즈", keys: ["적용을도와주는", "lab", "lifeapplication"], extra: ["적용을 도와주는", "LAB 주석 시리즈", "Life Application Bible Commentary"] },
 ];
 function commentaryParts(name, id) {
   const parts = String(name).normalize("NFC").replace(/\.(?:pdf|epub|md|markdown)$/i, "").split("_").map((x) => x.trim()).filter(Boolean);
