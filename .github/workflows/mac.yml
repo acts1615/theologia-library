@@ -14,14 +14,24 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --omit=dev --no-audit --no-fund
-      - run: npx --yes electron-builder@25 --mac dmg --arm64 --x64 --publish never
+      - name: 맥 앱 묶기 (zip)
+        run: npx --yes electron-builder@26 --mac zip --arm64 --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: 설치 이미지 만들기 (dmg, 실패해도 zip 은 남습니다)
+        continue-on-error: true
+        run: npx --yes electron-builder@26 --mac dmg --arm64 --x64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
       - uses: actions/upload-artifact@v4
         with:
           name: Theologia-Library-Mac
-          path: dist/*.dmg
+          path: |
+            dist/*.zip
+            dist/*.dmg
       - name: 최신 릴리스에 붙이기
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$(gh release view --json tagName -q .tagName)" dist/*.dmg --clobber || echo "릴리스가 없어 Artifacts 로만 올렸습니다."
+        run: |
+          shopt -s nullglob
+          gh release upload "$(gh release view --json tagName -q .tagName)" dist/*.zip dist/*.dmg --clobber || echo "릴리스가 없어 Artifacts 로만 올렸습니다."
