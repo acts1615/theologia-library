@@ -61,7 +61,8 @@ async function open({ fileId, page, terms, best, pnum }) {
         <button class="btn sm" data-r="next" title="다음 쪽 (→)">›</button></div>
       <div class="r-grp"><button class="btn sm" data-r="zout" title="축소 (Ctrl −)">−</button><span id="r-zoom">–</span><button class="btn sm" data-r="zin" title="확대 (Ctrl +)">＋</button><button class="btn sm" data-r="fit">너비 맞춤</button></div>
       ${terms && terms.length ? `<span class="r-hit" title="검색어가 노란색으로 표시됩니다"><b>${t.esc(terms.join(' · ').slice(0, 40))}</b><small id="r-hitn"></small><button data-r="hitprev" title="이전 위치">‹</button><button data-r="hitnext" title="다음 위치">›</button><button data-r="hitoff" title="강조 끄기">×</button></span>` : ''}
-      <button class="btn sm" data-r="toc" title="목차·책갈피 (Ctrl+D: 지금 쪽에 책갈피 추가)">목차·책갈피<span id="r-mkn" class="r-mkn"></span></button>
+      <div class="r-grp r-bmg"><button class="btn sm" id="r-bm" data-r="bm" title="이 쪽에 책갈피 (Ctrl+D) — 다시 누르면 뺍니다">☆ 책갈피</button><button class="btn sm" data-r="bm-list" id="r-bml" title="책갈피 목록 보기">목록<span id="r-bmn" class="r-mkn"></span></button></div>
+      <button class="btn sm" data-r="toc" title="목차 (PDF 목차와 내 목차)">목차<span id="r-mkn" class="r-mkn"></span></button>
       <button class="btn sm" data-r="ext" title="기본 PDF 뷰어로 열기">↗</button>
       <span class="r-save" id="r-save"></span>
     </div>
@@ -71,8 +72,8 @@ async function open({ fileId, page, terms, best, pnum }) {
     </div>`;
   document.body.appendChild(el);
   R = { hl: [], el, file, work: w, doc: null, pdfjs: null, scale: 1.3333, fit: true, N: 0, base: null, pages: [], page: 1, recorded: 0,
-        terms: (terms || []).map((t) => String(t).replace(/\s+/g, '').toLowerCase()).filter(Boolean), best: !!best, hits: new Map(), hi: -1, focusPage: (terms && terms.length && page) ? page : 0, pnum: pnum || [], rendered: new Map(), queue: [], active: 0, io: null, saveTimer: null, closed: false, token: Symbol(), toc: null, tab: 'toc', find: null, ptext: new Map(), marks: ((file.marks || []).map((m) => ({ ...m }))), mkTimer: null, mkEdit: '' };
-  bind(el); mkCount();
+        terms: (terms || []).map((t) => String(t).replace(/\s+/g, '').toLowerCase()).filter(Boolean), best: !!best, hits: new Map(), hi: -1, focusPage: (terms && terms.length && page) ? page : 0, pnum: pnum || [], rendered: new Map(), queue: [], active: 0, io: null, saveTimer: null, closed: false, token: Symbol(), toc: null, tab: 'toc', find: null, ptext: new Map(), marks: ((file.marks || []).map((m) => ({ ...m }))), bm: ((file.bookmarks || []).map((b) => ({ ...b }))), mkTimer: null, mkEdit: '' };
+  bind(el); mkCount(); bmUi();
   const token = R.token;
   try {
     R.pdfjs = await loadPdfjs();
@@ -123,7 +124,7 @@ function buildPages() {
   const frag = document.createDocumentFragment();
   for (let n = 1; n <= R.N; n++) {
     const d = document.createElement('div'); d.className = 'r-page'; d.dataset.n = n; d.style.width = w + 'px'; d.style.height = h + 'px';
-    d.innerHTML = `<span class="r-ph">${n}</span>`; frag.appendChild(d); R.pages.push(d);
+    d.innerHTML = `<span class="r-ph">${n}</span>`; if (R.bm.some((b) => b.page === n)) d.classList.add('bm'); frag.appendChild(d); R.pages.push(d);
   }
   host.appendChild(frag);
   $('#r-zoom').textContent = Math.round((sc / CSS_UNITS) * 100) + '%';
@@ -452,7 +453,7 @@ async function loadPnum() {
 }
 function setPage(n) {
   if (!R) return;
-  R.page = n; const inp = $('#r-page'); if (inp && document.activeElement !== inp) inp.value = n;
+  R.page = n; const inp = $('#r-page'); if (inp && document.activeElement !== inp) inp.value = n; bmUi(true);
   showPrinted(); markCur();
   if (n !== R.recorded) recordSoon(1200);
   pump();
@@ -474,19 +475,51 @@ async function flush(keepalive) {
   } catch { const s = $('#r-save'); if (s) s.textContent = '기록 실패'; }
 }
 
+// ---------- 책갈피(읽던 쪽 표시) ----------
+const bmHas = (n) => !!(R && R.bm.some((b) => b.page === n));
+function bmUi(onlyBtn) {
+  if (!R) return;
+  const b = $('#r-bm'); if (b) { const on = bmHas(R.page); b.textContent = (on ? '★ ' : '☆ ') + '책갈피'; b.classList.toggle('on', on); b.title = on ? `p.${R.page} 책갈피를 뺍니다 (Ctrl+D)` : `p.${R.page}에 책갈피 (Ctrl+D)`; }
+  const n = $('#r-bmn'); if (n) n.textContent = R.bm.length ? ' ' + R.bm.length : '';
+  if (onlyBtn) return;
+  for (const d of R.pages) d.classList.toggle('bm', bmHas(+d.dataset.n));
+}
+function saveBm() {
+  clearTimeout(R.bmTimer); const r = R, fid = R.file.id, list = R.bm.map(({ id, page, at }) => ({ id, page, at }));
+  r.bmTimer = setTimeout(async () => {
+    try { const out = await TL().api(`/api/library/files/${encodeURIComponent(fid)}/bookmarks`, 'PUT', { bookmarks: list }); TL().applyRecord(out); }
+    catch (e) { TL().toast && TL().toast('책갈피를 저장하지 못했습니다: ' + (e && e.message || e), true); }
+  }, 250);
+}
+function toggleBookmark() {
+  if (!R || !R.N) return; const n = R.page; const i = R.bm.findIndex((b) => b.page === n);
+  if (i >= 0) { R.bm.splice(i, 1); TL().toast && TL().toast(`p.${n} 책갈피를 뺐습니다.`); }
+  else { R.bm.push({ id: 'b' + Math.random().toString(36).slice(2, 9), page: n, at: new Date().toISOString() }); R.bm.sort((a, b) => a.page - b.page); TL().toast && TL().toast(`p.${n}에 책갈피를 꽂았습니다.`); }
+  bmUi(); saveBm(); if ($('#r-toc') && !$('#r-toc').hidden && R.tab === 'bm') renderBmTab();
+}
+function renderBmTab() {
+  const box = $('#r-toc'); const t = TL(); if (!box || !R) return;
+  const fmt = (s) => { const d = new Date(s); return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()}`; };
+  let html = tabsHtml() + `<div class="tp-head"><button class="btn sm primary" data-r="bm">${bmHas(R.page) ? '★ 이 쪽 책갈피 빼기' : '☆ 이 쪽에 책갈피'} (p.${R.page})</button></div>`;
+  html += R.bm.length ? R.bm.map((b) => `<div class="bmrow ${b.page === R.page ? 'cur' : ''}" data-bp="${b.page}"><a href="#" data-r="bm-go" title="이 쪽으로 이동"><b>p.${b.page}</b><i>${printedLabel(b.page).replace(' · ', '')}</i><small>${fmt(b.at)}</small><span class="bm-snip" data-sn="${b.page}"></span></a><button data-r="bm-del" title="이 책갈피 빼기">×</button></div>`).join('')
+    : '<p class="help" style="padding:10px 12px">아직 책갈피가 없습니다.<br>읽다가 위쪽 <b>☆ 책갈피</b> 버튼이나 <b>Ctrl+D</b>를 누르면 지금 쪽이 바로 꽂힙니다.</p>';
+  box.innerHTML = html;
+  box.querySelectorAll('.bm-snip').forEach(async (el) => { try { const e = await pageEntry(+el.dataset.sn); const tx = String(e.o || e.text || '').replace(/\s+/g, ' ').trim().slice(0, 44); el.textContent = tx; } catch {} });
+}
 // ---------- 목차·책갈피 ----------
 const printedLabel = (page) => { const n = R.pnum && R.pnum.length ? printedOf(R.pnum, page - 1) : null; return n != null ? ` · 인쇄 ${n}` : ''; };
 function mkCount() { const e = $('#r-mkn'); if (e) e.textContent = R && R.marks.length ? ` ${R.marks.length}` : ''; }
 function curMarkId() { let id = ''; for (const m of R.marks) { if (m.page <= R.page) id = m.id; else break; } return id; }
-function markCur() { const box = $('#r-toc'); if (!box || box.hidden || R.tab === 'find' || R.tab === 'hl') return; const cur = curMarkId(); box.querySelectorAll('.mk').forEach((r) => r.classList.toggle('cur', r.dataset.mid === cur)); const ad = $('[data-r=mk-add]', box); if (ad) ad.textContent = `＋ 지금 쪽 (p.${R.page})`; }
+function markCur() { const box = $('#r-toc'); if (!box || box.hidden || R.tab === 'find' || R.tab === 'hl' || R.tab === 'bm') return; const cur = curMarkId(); box.querySelectorAll('.mk').forEach((r) => r.classList.toggle('cur', r.dataset.mid === cur)); const ad = $('[data-r=mk-add]', box); if (ad) ad.textContent = `＋ 지금 쪽 (p.${R.page})`; }
 function tabsHtml() {
   const n = R.find && R.find.q ? R.find.hits : 0;
-  return `<div class="tp-tabs"><button data-r="tab-toc" class="${R.tab === 'find' || R.tab === 'hl' ? '' : 'on'}">목차·책갈피</button><button data-r="tab-find" class="${R.tab === 'find' ? 'on' : ''}">검색 결과${n ? ` <span>${n}</span>` : ''}</button><button data-r="tab-hl" class="${R.tab === 'hl' ? 'on' : ''}">형광펜${R.hl.length ? ` <span>${R.hl.length}</span>` : ''}</button></div>`;
+  return `<div class="tp-tabs"><button data-r="tab-toc" class="${R.tab === 'find' || R.tab === 'hl' || R.tab === 'bm' ? '' : 'on'}">목차</button><button data-r="tab-bm" class="${R.tab === 'bm' ? 'on' : ''}">책갈피${R.bm.length ? ` <span>${R.bm.length}</span>` : ''}</button><button data-r="tab-find" class="${R.tab === 'find' ? 'on' : ''}">검색 결과${n ? ` <span>${n}</span>` : ''}</button><button data-r="tab-hl" class="${R.tab === 'hl' ? 'on' : ''}">형광펜${R.hl.length ? ` <span>${R.hl.length}</span>` : ''}</button></div>`;
 }
 function renderToc() {
   const box = $('#r-toc'); const t = TL(); if (!box || !R) return;
   if (R.tab === 'find') { renderFind(); return; }
   if (R.tab === 'hl') { renderHlTab(); return; }
+  if (R.tab === 'bm') { renderBmTab(); return; }
   const cur = curMarkId();
   const mrow = (m) => R.mkEdit === m.id
     ? `<div class="mk edit" data-mid="${m.id}" style="padding-left:${10 + m.level * 14}px"><input class="mk-in" value="${t.esc(m.title)}" placeholder="p.${m.page}" maxlength="200" /><small>p.${m.page}</small></div>`
@@ -494,7 +527,7 @@ function renderToc() {
   const tocRow = (it, depth) => `<div class="toc-i" style="padding-left:${10 + depth * 14}px"><a href="#" data-i="${it.__id}">${t.esc(it.title || '(제목 없음)')}</a></div>${(it.items || []).map((c) => tocRow(c, depth + 1)).join('')}`;
   let html = tabsHtml() + `<div class="tp-head"><button class="btn sm primary" data-r="mk-add">＋ 지금 쪽 (p.${R.page})</button><button class="btn sm" data-r="mk-paste" title="목차 글을 붙여 넣어 한꺼번에 만들기">목차 붙여넣기</button></div>`;
   html += `<div class="tp-sec">내 책갈피 <span>${R.marks.length}</span>${R.marks.length ? '<button class="tp-clear" data-r="mk-clear" title="내 책갈피 모두 지우기">모두 지우기</button>' : ''}</div>`;
-  html += R.marks.length ? R.marks.map(mrow).join('') : '<p class="help" style="padding:4px 12px 10px">아직 없습니다. 읽다가 <b>Ctrl+D</b>를 누르거나 위 버튼으로 지금 쪽을 추가하세요.</p>';
+  html += R.marks.length ? R.marks.map(mrow).join('') : '<p class="help" style="padding:4px 12px 10px">아직 없습니다. 이 목차는 책의 장·절을 직접 만드는 곳입니다. 읽던 쪽을 표시하려면 위쪽 <b>☆ 책갈피</b>(Ctrl+D)를 쓰세요.</p>';
   if (R.toc) {
     let id = 0; R.tocMap = new Map();
     const tag = (list) => list.forEach((it) => { it.__id = id++; R.tocMap.set(it.__id, it); tag(it.items || []); });
@@ -719,6 +752,11 @@ function bind(el) {
       case 'fd-go': { e.preventDefault(); if (R.find) { R.find.cur = +a.dataset.ri; markFindCur(false); } focusHit(+a.dataset.p, +a.dataset.k || 0); break; }
       case 'fd-more': if (R.find) { R.find.limit += 600; renderFind(); } break;
       case 'fd-stop': if (R.find) { R.find.token = Symbol(); R.find = { ...R.find, done: true, msg: '검색을 중단했습니다.' }; renderFind(); } break;
+      case 'bm': toggleBookmark(); break;
+      case 'bm-list': { const box = $('#r-toc'); if (!box.hidden && R.tab === 'bm') { box.hidden = true; break; } box.hidden = false; R.tab = 'bm'; renderToc(); break; }
+      case 'tab-bm': R.tab = 'bm'; renderToc(); break;
+      case 'bm-go': { e.preventDefault(); goTo(+a.closest('.bmrow').dataset.bp); break; }
+      case 'bm-del': { const p = +a.closest('.bmrow').dataset.bp; R.bm = R.bm.filter((b) => b.page !== p); bmUi(); saveBm(); renderBmTab(); break; }
       case 'mk-add': addHere(); break;
       case 'mk-paste': pasteModal(); break;
       case 'mk-go': { e.preventDefault(); const m = R.marks.find((x) => x.id === a.closest('.mk').dataset.mid); if (m) goTo(m.page); break; }
@@ -758,7 +796,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && e.target && e.target.matches && e.target.matches('.mk-in,#r-q,#mk-text')) return;
   if (e.key === 'Escape' && !document.getElementById('modal')) { const d = document.getElementById('mk-modal'); e.preventDefault(); if (d) d.remove(); else close(); return; }
   if (typing) return;
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'd' || e.key === 'D')) { e.preventDefault(); addHere(); return; }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'd' || e.key === 'D')) { e.preventDefault(); toggleBookmark(); return; }
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); undoHl(); return; }
   if (e.key === 'ArrowRight') { e.preventDefault(); goTo(R.page + 1); }
   else if (e.key === 'ArrowLeft') { e.preventDefault(); goTo(R.page - 1); }

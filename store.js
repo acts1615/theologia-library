@@ -218,6 +218,21 @@ function createStore(dataDir) {
     if (m.length) f.marks = m; else delete f.marks;
     touch(); return { file: f, work: workById(f.workId) };
   }
+  // 책갈피(읽던 쪽 표시)는 ‘내 목차’(marks)와 따로 둔다.
+  function setFileBookmarks(fid, list) {
+    const f = state.files.find((x) => x.id === fid); if (!f) return null;
+    const max = f.pages > 0 ? f.pages : 100000; const seen = new Set(); const out = [];
+    for (const b of Array.isArray(list) ? list : []) {
+      if (!b || typeof b !== 'object') continue;
+      const page = Math.round(Number(b.page)); if (!(page >= 1) || page > max || seen.has(page)) continue; seen.add(page);
+      let id = typeof b.id === 'string' && /^[\w-]{1,24}$/.test(b.id) ? b.id : 'b' + Math.random().toString(36).slice(2, 9);
+      const at = typeof b.at === 'string' && !isNaN(Date.parse(b.at)) ? b.at : new Date().toISOString();
+      out.push({ id, page, at }); if (out.length >= 500) break;
+    }
+    out.sort((x, y) => x.page - y.page);
+    if (out.length) f.bookmarks = out; else delete f.bookmarks;
+    touch(); return { file: f, work: workById(f.workId) };
+  }
   const fileById = (id) => state.files.find((f) => f.id === id);
 
   const EDITABLE = {
@@ -427,7 +442,7 @@ function createStore(dataDir) {
 
   try { splitVolumes(); } catch {}
   try { if (cleanTitles()) touch(); } catch {}
-  return { addAdhoc, keepAdhoc, pruneTemp, removeAdhoc, fileById, setFilePages, setFileProgress, setFileMarks, scan, updateWork, mergeWorks, detachFile, moveFile, deleteWork, removeFolder, applyCandidate, fillEmpty, replaceBookstore, clearRecheck, markSkip, classifyAll, confirmClass, filesOfWork, snapshot, raw, restore, flush, workById };
+  return { addAdhoc, keepAdhoc, pruneTemp, removeAdhoc, fileById, setFilePages, setFileProgress, setFileMarks, setFileBookmarks, scan, updateWork, mergeWorks, detachFile, moveFile, deleteWork, removeFolder, applyCandidate, fillEmpty, replaceBookstore, clearRecheck, markSkip, classifyAll, confirmClass, filesOfWork, snapshot, raw, restore, flush, workById };
 }
 
 module.exports = { createStore };

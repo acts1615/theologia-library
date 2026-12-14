@@ -389,6 +389,10 @@ function createServer({ publicDir, dataDir, settingsDirs = [], restart = null })
         const out = r[2] === 'progress' ? store.setFileProgress(fid, b.page, b.pages) : store.setFilePages(fid, b.pages);
         return out ? sendJson(res, 200, out) : sendJson(res, 400, { error: '기록하지 못했습니다.' });
       }
+      if ((r = p.match(/^\/api\/library\/files\/([^/]+)\/bookmarks$/)) && m === 'PUT') {
+        const b = await readBody(req); const out = store.setFileBookmarks(decodeURIComponent(r[1]), b.bookmarks);
+        return out ? sendJson(res, 200, out) : sendJson(res, 404, { error: '파일을 찾을 수 없습니다.' });
+      }
       if ((r = p.match(/^\/api\/library\/files\/([^/]+)\/marks$/)) && m === 'PUT') {
         const b = await readBody(req); const out = store.setFileMarks(decodeURIComponent(r[1]), b.marks);
         return out ? sendJson(res, 200, out) : sendJson(res, 404, { error: '파일을 찾을 수 없습니다.' });

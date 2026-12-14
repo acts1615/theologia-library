@@ -495,3 +495,13 @@ body.pane .toasts{z-index:300}
 .lg-gr{display:flex;gap:3px;min-width:795px}.lg-gc{display:flex;flex-direction:column;gap:3px}
 .lg-g{display:block;width:12px;height:12px;border-radius:3px;background:var(--line)}.lg-g.l1{background:#fff;box-shadow:inset 0 0 0 1px var(--olive)}.lg-g.l2{background:#7fb0cc}.lg-g.l3{background:var(--olive)}.lg-g.fut{background:none}
 .lg-lg{display:flex;gap:14px;margin-top:10px;font-size:11px;color:var(--muted)}.lg-lg span{display:flex;align-items:center;gap:5px}
+
+/* 책갈피(읽던 쪽 표시) */
+.r-bmg .btn.on{color:var(--copper,#bd7d53);font-weight:700}
+.r-page.bm::after{content:'';position:absolute;top:0;right:26px;width:24px;height:38px;background:var(--copper,#bd7d53);clip-path:polygon(0 0,100% 0,100% 100%,50% 76%,0 100%);z-index:4;pointer-events:none;opacity:.92}
+.bmrow{display:flex;align-items:flex-start;gap:4px;border-left:3px solid transparent;padding:0 4px 0 0}
+.bmrow a{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;padding:7px 8px 7px 10px;color:#2b2b26;text-decoration:none}
+.bmrow a:hover{background:#ecece2}.bmrow.cur{background:#ecece2;border-left-color:var(--copper,#bd7d53)}
+.bmrow b{font-size:14px}.bmrow i{font-style:normal;color:#8a8a7e;font-size:11px}.bmrow small{margin-left:auto;color:#8a8a7e;font-size:11px}
+.bm-snip{flex-basis:100%;color:#6a6a5e;font-size:12px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bmrow>button{border:0;background:none;cursor:pointer;color:#9a9a8e;font-size:15px;padding:6px 6px}.bmrow>button:hover{color:#a33}
