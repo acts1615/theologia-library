@@ -1,0 +1,27 @@
+# Actions 탭 → mac → Run workflow : 맥용 설치 파일(.dmg, 애플 실리콘·인텔 두 가지)을 만들어 최신 릴리스에 붙입니다.
+# 릴리스가 아직 없으면 Actions 실행 결과(Artifacts)로 내려받을 수 있습니다.
+name: mac
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - run: npx --yes electron-builder@25 --mac dmg --arm64 --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Theologia-Library-Mac
+          path: dist/*.dmg
+      - name: 최신 릴리스에 붙이기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$(gh release view --json tagName -q .tagName)" dist/*.dmg --clobber || echo "릴리스가 없어 Artifacts 로만 올렸습니다."

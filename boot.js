@@ -5,7 +5,9 @@ const os = require('os');
 const path = require('path');
 
 const stamp = () => new Date().toISOString();
-const candidates = [path.join(path.dirname(process.execPath), 'startup.log'), path.join(os.tmpdir(), 'theologia-startup.log')];
+const candidates = process.platform === 'darwin' // 맥: 앱 꾸러미 안에는 쓰지 않는다(서명이 깨짐)
+  ? [path.join(os.tmpdir(), 'theologia-startup.log')]
+  : [path.join(path.dirname(process.execPath), 'startup.log'), path.join(os.tmpdir(), 'theologia-startup.log')];
 let logFile = null;
 function log(msg) {
   const line = `[${stamp()}] ${msg}\n`;
