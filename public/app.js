@@ -161,7 +161,7 @@ function renderSide() {
     ${S.refreshing ? '<div class="busy"><i class="dot"></i>폴더 갱신 중…</div>' : ''}
     <h6>서재</h6>
     <button class="nav ${S.nav === 'home' && !S.category && !S.kind && !S.bible ? 'on' : ''}" data-act="go-home"><span>⌂ 홈</span></button>${nav('all', '전체 문헌', cnt.all)}${nav('readlist', '★ 읽기 목록', cnt.readlist)}${nav('reading', '읽는 중', cnt.reading)}${nav('unread', '읽을 예정', cnt.unread)}${nav('finished', '완독', cnt.finished)}${nav('review', '확인 필요', cnt.review, true)}
-    <h6>노트</h6>${S.settings && S.settings.notesDir ? '<button class="nav" data-act="note-search"><span>✎ 노트 검색</span></button>' : ''}<button class="nav" data-act="bible-note"><span>✎ 성경 노트</span></button><button class="nav" data-act="hl-all"><span>▰ 형광펜 모아보기</span></button><button class="nav ${S.nav === 'log' && !S.category && !S.kind && !S.bible ? 'on' : ''}" data-act="nav" data-v="log"><span>▦ 독서 기록</span></button>
+    <h6>노트</h6>${S.settings && S.settings.notesDir ? '<button class="nav" data-act="note-search"><span>✎ 노트 검색</span></button>' : ''}<button class="nav" data-act="hl-all"><span>▰ 형광펜 모아보기</span></button><button class="nav ${S.nav === 'log' && !S.category && !S.kind && !S.bible ? 'on' : ''}" data-act="nav" data-v="log"><span>▦ 독서 기록</span></button>
     <h6>종류</h6>
     <button class="nav ${S.kind === '책' ? 'on' : ''}" data-act="kind" data-v="책"><span>📚 책</span><span class="n">${num(kcnt['책'])}</span></button><button class="nav ${S.kind === '논문' ? 'on' : ''}" data-act="kind" data-v="논문"><span>📄 논문</span><span class="n">${num(kcnt['논문'])}</span></button>
     <h6>성경 66권</h6>
@@ -392,7 +392,7 @@ function renderDrawer() {
     <div class="sec"><h5>성경 연결 <button class="btn sm" data-act="bible">편집</button></h5>
       <div class="tags">${w.bibleBooks.length ? w.bibleBooks.map((b) => `<span class="tag">${esc(b)}</span>`).join('') : '<span style="color:var(--faint)">연결된 성경 책이 없습니다</span>'}</div></div>
     <div class="sec"><h5>태그</h5><div class="tags" id="tags">${tagsHtml(w)}</div></div>
-    <div class="sec"><h5>노트 ${S.settings && S.settings.notesDir ? '<button class="btn sm" data-act="note-open" data-v="' + esc(w.id) + '">책 노트 열기</button>' : ''}</h5>${S.settings && S.settings.notesDir ? '<p class="help">이 책의 노트를 노트 폴더에 md 파일로 씁니다. <code>[[주제]]</code>로 다른 노트와 이어집니다.</p>' : '<p class="help">설정에서 노트 폴더를 정하면 책마다 노트를 쓰고 <code>[[ ]]</code>로 이을 수 있습니다.</p>'}</div>
+    <div class="sec"><h5>노트 <button class="btn sm" data-act="note-open" data-v="${esc(w.id)}">책 노트 쓰기</button></h5><p class="help">${S.settings && S.settings.notesDir ? '이 책의 노트를 저장 폴더에 글 파일(md)로 씁니다.' : '처음 쓸 때 노트를 저장할 폴더를 고릅니다.'}</p></div>
     <div class="sec"><h5>메모 <small style="font-weight:400;color:var(--muted)">짧은 기록 · 길게 쓸 때는 위의 책 노트</small></h5><textarea data-f="note" placeholder="읽은 소감, 인용할 쪽, 참고할 점…">${esc(w.note)}</textarea></div>
     <div class="sec"><h5>위치</h5>${(locInfo(w) ? locInfo(w).list : []).map((g) => `
       <div class="locrow"><button class="loc ${g.file.missing ? 'warn' : ''}" data-act="show-pdf" data-v="${g.file.id}" title="눌러서 위치 보기">📁 <span>${esc(g.label)}</span></button>
@@ -560,9 +560,9 @@ async function settingsModal() {
     <p class="help">PDF에 글자가 들어 있는 책을 앱이 직접 읽어 본문 검색 색인에 보탭니다. 앱이 켜져 있는 동안 한 번에 한 쪽씩만 읽고, 읽은 시간만큼 쉬어서 컴퓨터에 부담을 적게 줍니다. 글자가 없는 스캔본은 읽지 못해 ‘없음’으로 기록됩니다. 한국어OCR 앱이 만든 색인이 있으면 그 색인에 이어서 보탭니다.</p>
     <div id="ix-box"></div>
 ${fillStatsHtml()}
-    <h5 style="margin:18px 0 6px">노트 폴더</h5>
-    <div class="field" style="grid-template-columns:110px 1fr auto"><label>노트 폴더</label><input id="k-notes" type="text" value="${esc(S.settings.notesDir || '')}" placeholder="비워 두면 노트 기능은 꺼집니다">${window.theologiaDesktop && window.theologiaDesktop.selectFolder ? '<button class="btn sm" id="k-notes-pick" type="button">고르기…</button>' : ''}</div>
-    <p class="help" style="margin:2px 0 0 120px">책 노트와 주제 노트를 일반 md 파일로 저장하는 폴더입니다. 옵시디언에서 이 폴더를 열면 그대로 보입니다. 구글 드라이브를 쓰려면 ‘내 파일 미러링’ 폴더 안에 만드세요. 폴더를 바꾸면 기존 노트는 옮겨지지 않으니 파일을 직접 옮겨 주세요.</p>
+    <h5 style="margin:18px 0 6px">노트 저장 위치</h5>
+    <div class="field" style="grid-template-columns:110px 1fr auto"><label>저장 폴더</label><input id="k-notes" type="text" value="${esc(S.settings.notesDir || '')}" placeholder="비워 두면 처음 노트를 쓸 때 고릅니다">${window.theologiaDesktop && window.theologiaDesktop.selectFolder ? '<button class="btn sm" id="k-notes-pick" type="button">고르기…</button>' : ''}</div>
+    <p class="help" style="margin:2px 0 0 120px">노트를 일반 글 파일(md)로 저장하는 기본 폴더입니다. 폴더를 바꾸면 기존 노트는 옮겨지지 않으니 파일을 직접 옮겨 주세요.</p>
     <h5 style="margin:18px 0 6px">백업과 되돌리기</h5>
     <p class="help">분류·메모·읽은 위치 같은 서재 기록을 파일 하나로 저장합니다. 책 파일(PDF·EPUB)은 들어 있지 않고, API 키도 담기지 않습니다. 다른 컴퓨터로 옮길 때도 이 파일을 쓰면 됩니다.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><a class="btn sm" id="bk-export" href="/api/backup/export" download>백업 파일 만들기</a><button class="btn sm" id="bk-import" type="button">백업에서 되돌리기…</button><input type="file" id="bk-file" accept=".json,application/json" hidden></div>
@@ -651,31 +651,32 @@ function ixMount(m) {
 var NT = null;
 async function ntSave(force) {
   if (!NT || !NT.dirty) return true; clearTimeout(NT.timer); const n = NT;
-  try { const r = await api('/api/notes/note', 'PUT', { name: n.name, text: n.text, baseMtime: n.exists ? n.mtime : null }); n.mtime = r.mtimeMs; n.exists = true; n.dirty = false; const s = $('#nt-save'); if (s && NT === n) s.textContent = '저장됨'; ntRefreshSide(); return true; }
+  try { const r = await api('/api/notes/note', 'PUT', { name: n.name, text: n.text, baseMtime: n.exists ? n.mtime : null }); n.mtime = r.mtimeMs; n.exists = true; n.dirty = false; const s = $('#nt-save'); if (s && NT === n) s.textContent = '저장됨'; return true; }
   catch (e) { const s = $('#nt-save'); if (s) { s.textContent = '저장 안 됨: ' + e.message; s.style.color = '#b3402a'; } if (force) toast(e.message, true); return false; }
 }
-function ntSideHtml(info) {
-  const lst = (arr, f) => arr.length ? arr.map(f).join('') : '<span class="help">없습니다</span>';
-  return `<h5>이 노트에서 이어진 곳</h5><div class="nt-chips">${lst(info.links || [], (l) => `<button class="chip-s ${l.exists || l.work ? '' : 'new'}" data-nt="${esc(l.name)}">${esc(l.name)}${l.work ? ' 📖' : l.exists ? '' : ' ＋'}</button>`)}</div>
-    <h5>이 노트를 언급한 노트 (백링크)</h5><div class="nt-back">${lst(info.backlinks || [], (b) => `<button class="bl" data-nt="${esc(b.name)}"><b>${esc(b.name)}</b><small>${esc(b.snippet)}</small></button>`)}</div>`;
-}
-async function ntRefreshSide() { const n = NT; if (!n) return; try { const info = await api('/api/notes/note?name=' + encodeURIComponent(n.name)); const s = $('#modal .nt-side'); if (NT === n && s) s.innerHTML = ntSideHtml(info); } catch {} }
 function ntRender(info) {
   const n = NT; const wk = (info.links || []);
   const m = $('#modal'); if (!m) return;
   const lst = (arr, f) => arr.length ? arr.map(f).join('') : '<span class="help">없습니다</span>';
   $('.mb', m).innerHTML = `<div class="nt-top"><button class="btn sm" id="nt-mode">${n.mode === 'edit' ? '미리보기' : '쓰기'}</button>${n.workId ? '<button class="btn sm" id="nt-lib">서재에서 책 보기</button>' : ''}<span id="nt-save" class="help"></span></div>
-    ${n.mode === 'edit' ? `<textarea id="nt-text" class="nt-text" spellcheck="false" placeholder="읽은 내용, 인용, 내 생각… [[주제]]로 다른 노트와 이을 수 있습니다.">${esc(n.text)}</textarea>` : `<article class="md-art nt-prev" id="nt-prev"></article>`}
-    <div class="nt-side">${ntSideHtml(info)}</div>`;
+    ${n.mode === 'edit' ? `<textarea id="nt-text" class="nt-text" spellcheck="false" placeholder="읽은 내용, 인용, 내 생각을 자유롭게 적습니다.">${esc(n.text)}</textarea>` : `<article class="md-art nt-prev" id="nt-prev"></article>`}`;
   if (n.mode !== 'edit') $('#nt-prev').innerHTML = window.TLMd.render(n.text || '_아직 비어 있습니다._', true, { note: n.name });
   const ta = $('#nt-text', m); if (ta) ta.addEventListener('input', () => { n.text = ta.value; n.dirty = true; clearTimeout(n.timer); const s = $('#nt-save'); if (s) { s.textContent = '쓰는 중…'; s.style.color = ''; } n.timer = setTimeout(() => ntSave(false), 1500); });
 }
+async function ensureNotesDir() {
+  if (S.settings && S.settings.notesDir) return true;
+  const sel = window.theologiaDesktop && window.theologiaDesktop.selectFolder;
+  if (!sel) { toast('설정에서 노트 저장 폴더를 정해 주세요.', true); return false; }
+  const r = await window.theologiaDesktop.selectFolder('노트를 저장할 폴더 선택'); if (!r || r.canceled || !r.folder) return false;
+  try { S.settings = await api('/api/settings', 'PUT', { NOTES_DIR: r.folder }); toast('노트 저장 폴더를 정했습니다.'); renderAll(); return true; } catch (e) { toast(e.message, true); return false; }
+}
 async function openNote(name, workId) {
+  if (!(await ensureNotesDir())) return;
   if (NT && NT.dirty && !(await ntSave(true))) return;
   name = String(name || '').trim(); if (!name) return;
   let info; try { info = await api('/api/notes/note?name=' + encodeURIComponent(name)); } catch (e) { toast(e.message, true); return; }
   const w = workId ? work(workId) : S.lib.works.find((x) => x.title.replace(/[\\/:*?"<>|]/g, '').trim().toLowerCase() === name.replace(/[\\/:*?"<>|]/g, '').trim().toLowerCase());
-  const tpl = w ? `# ${w.title}\n\n- 저자: ${w.author || ''}\n- 출판: ${[w.publisher, w.year].filter(Boolean).join(' ')}\n\n## 핵심\n\n\n## 인용 (쪽수)\n\n\n## 내 생각\n\n` : `# ${name}\n\n`;
+  const tpl = `# ${name}\n\n`;
   const first = !info.exists;
   const mm = modal(name, '', [{ label: '닫기' }], null);
   NT = { name, workId: w ? w.id : '', text: first ? tpl : info.text, mtime: info.mtimeMs, exists: !first, dirty: false, mode: first ? 'edit' : 'view', timer: 0 };
@@ -905,7 +906,6 @@ document.addEventListener('click', async (e) => {
     case 'bible': bibleModal(work(S.open)); break;
     case 'note-search': noteSearchModal(); break;
     case 'hl-all': openHighlights(); break;
-    case 'bible-note': if (window.TLBibleNote) window.TLBibleNote.open(); break;
     case 'note-open': openNote(work(v) ? work(v).title : '', v); break;
     case 'bookstore': bookstoreModal(work(S.open)); break;
     case 'apply-fillcand': { const w = work(S.open); const c = w && (w.fillCands || [])[+t.dataset.i]; if (!c) break;
@@ -965,7 +965,7 @@ document.addEventListener('keydown', (e) => {
 const PANE = new URLSearchParams(location.search).get('pane');
 if (PANE) document.body.classList.add('pane');
 window.TL = {
-  api, esc, D, work, filesOf, fileById, toast,
+  api, esc, D, work, filesOf, fileById, toast, ensureNotesDir,
   applyRecord(out) {
     if (!out || !out.work) return;
     const i = S.lib.works.findIndex((w) => w.id === out.work.id); if (i >= 0) S.lib.works[i] = out.work; else { const t = (S.tmpWorks || []).findIndex((w) => w.id === out.work.id); if (t >= 0) S.tmpWorks[t] = out.work; }

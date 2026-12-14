@@ -9,7 +9,7 @@ const TL = () => window.TL;
 const enabled = () => !!(window.__tlNotesDir);
 
 async function ensureSettings() { try { const s = await TL().api('/api/settings'); window.__tlNotesDir = s.notesDir || ''; } catch {} }
-function template(w) { return `# ${w.title}\n\n- 저자: ${w.author || ''}\n- 출판: ${[w.publisher, w.year].filter(Boolean).join(' ')}\n\n## 핵심\n\n\n## 인용 (쪽수)\n\n\n## 내 생각\n\n`; }
+function template(w) { return `# ${w.title}\n\n`; }
 function pageNow() { const i = $('#r-page'); const p = i ? parseInt(i.value, 10) : 0; const pr = $('#r-print'); const printed = pr && pr.textContent ? pr.textContent.replace(/[^0-9ivxlcdm]/gi, '') : ''; return { pdf: p > 0 ? p : 0, printed }; }
 function selectedText() {
   let t = String(window.getSelection() || '').trim();
@@ -31,14 +31,14 @@ async function save(force) {
 }
 async function openPanel() {
   const t = TL(); const w = t.work(window.__tlReadWork); if (!w) return;
-  await ensureSettings(); if (!enabled()) { t.toast('설정에서 노트 폴더를 먼저 정해 주세요.', true); return; }
+  await ensureSettings(); if (!enabled()) { if (!(t.ensureNotesDir && await t.ensureNotesDir())) return; await ensureSettings(); if (!enabled()) return; }
   let info; try { info = await t.api('/api/notes/note?name=' + encodeURIComponent(w.title)); } catch (e) { t.toast(e.message, true); return; }
   const first = !info.exists;
   const el = document.createElement('aside'); el.id = 'rn-panel'; el.className = 'rn-panel';
   el.innerHTML = `<div class="rn-head"><b>✎ ${esc(w.title)}</b><span id="rn-save" class="rn-save"></span><button class="btn sm" data-rn="close" title="노트 닫기">✕</button></div>
     <div class="rn-tools"><button class="btn sm" data-rn="page" title="지금 쪽 표시를 넣습니다">지금 쪽 넣기</button><button class="btn sm" data-rn="quote" title="읽는 화면에서 드래그해 선택한 글을 인용으로 넣습니다">선택한 글 인용</button></div>
-    <textarea id="rn-text" class="rn-text" spellcheck="false" placeholder="읽으면서 적습니다. [[주제]]로 다른 노트와 이을 수 있습니다."></textarea>
-    <div class="rn-foot">책 노트 파일에 자동 저장됩니다. 서재에서 ‘책 노트 열기’로 다시 볼 수 있습니다.</div>`;
+    <textarea id="rn-text" class="rn-text" spellcheck="false" placeholder="읽으면서 자유롭게 적습니다."></textarea>
+    <div class="rn-foot">책 노트 파일에 자동 저장됩니다. 서재에서 ‘책 노트 쓰기’로 다시 볼 수 있습니다.</div>`;
   document.body.appendChild(el); document.body.classList.add('rn-open');
   P = { workId: w.id, name: w.title, text: first ? template(w) : info.text, mtime: info.mtimeMs, exists: !first, dirty: false, timer: 0, el };
   const ta = $('#rn-text', el); ta.value = P.text; ta.setSelectionRange(ta.value.length, ta.value.length);
