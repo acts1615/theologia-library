@@ -87,6 +87,11 @@ function setSide(off) {
   S.sideOff = !!off; document.body.classList.toggle('side-off', S.sideOff);
   try { localStorage.setItem('tl.sideOff', S.sideOff ? '1' : '0'); } catch (e) {}
 }
+// 책을 보는 중에 사이드바가 펼쳐져 있으면, 책 화면을 눌렀을 때 다시 접는다(겹쳐 나온 것이므로)
+document.addEventListener('mousedown', (e) => {
+  if (S.sideOff || !document.querySelector('.reader') || document.body.classList.contains('pane')) return;
+  if (e.target.closest && e.target.closest('.reader') && !e.target.closest('[data-act=side-toggle]')) setSide(true);
+}, true);
 function renderShell() {
   $('#app').innerHTML = `
   <div class="shell">
