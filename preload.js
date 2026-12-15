@@ -8,7 +8,7 @@ contextBridge.exposeInMainWorld('theologiaDesktop', {
   pathOf: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } },
   // 폴더 선택 창 → 하위 폴더까지 PDF를 찾아 { canceled, folder, files:[{path,name,size,modifiedAt}] }
   selectPdfFolder: () => ipcRenderer.invoke('theologia:select-pdf-folder'),
-  // 폴더만 고르기(노트 폴더용) → { canceled, folder }
+  // 폴더만 고르기 → { canceled, folder }
   selectFolder: (title) => ipcRenderer.invoke('theologia:select-folder', title),
   // 읽기 기록 파일 고르기('open') / 새로 만들기('new') → { canceled, file }
   selectSyncFile: (mode) => ipcRenderer.invoke('theologia:select-sync-file', mode),
