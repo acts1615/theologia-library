@@ -447,7 +447,7 @@ function createServer({ publicDir, dataDir, settingsDirs = [], restart = null })
         try { return sendJson(res, 200, { library: store.restore(b.library) }); } catch (e) { return sendJson(res, 400, { error: e.message }); }
       }
       if (p === '/api/settings' && m === 'GET') return sendJson(res, 200, settings.status());
-      if (p === '/api/settings' && m === 'PUT') { settings.save(await readBody(req)); return sendJson(res, 200, settings.status()); }
+      if (p === '/api/settings' && m === 'PUT') { try { settings.save(await readBody(req)); } catch (e) { return sendJson(res, 400, { error: e.message }); } return sendJson(res, 200, settings.status()); }
 
       if (p === '/api/readlog/open' && m === 'POST') { const b = await readBody(req); return sendJson(res, 200, { ok: rlog.open(String(b.fileId || '')) }); }
       if (p === '/api/readlog/tick' && m === 'POST') { const b = await readBody(req); return sendJson(res, 200, { ok: rlog.tick(String(b.fileId || ''), b.secs) }); }
