@@ -89,11 +89,24 @@ function setSide(off) {
 }
 // 사이드바가 펼쳐져 있을 때 빈 곳을 누르면 접는다. 책을 보는 중에는 책 화면 아무 데나, 서재에서는 아무것도 없는 빈 바탕을 누를 때.
 document.addEventListener('mousedown', (e) => {
-  if (S.sideOff || document.body.classList.contains('pane')) return;
+  if (S.sideOff || document.body.classList.contains('pane') || isTopNav()) return;
   const t = e.target; if (!t || !t.closest || t.closest('.side') || t.closest('[data-act=side-toggle]')) return;
   if (document.querySelector('.reader')) { if (t.closest('.reader')) setSide(true); return; }
   if (t.matches && t.matches('.main,.bar,.content,.grid,#selbar')) setSide(true);
 }, true);
+// 메뉴 위치: 왼쪽 사이드바(기본) 또는 상단 메뉴. 이 기기에만 기억한다.
+function isTopNav() { try { return localStorage.getItem('tl.nav') === 'top'; } catch (e) { return false; } }
+function applyNav() { document.body.classList.toggle('nav-top', isTopNav()); }
+// 상단 메뉴: 메뉴 밖을 누르거나 항목을 고르면 닫는다
+document.addEventListener('click', (e) => {
+  if (!S.tn) return; const t = e.target; if (!t || !t.closest) return;
+  if (t.closest('[data-act=tn]')) return;
+  const inside = t.closest('.tn-menu,.tn-panel'); const a = t.closest('[data-act]');
+  if (inside && !a) return;
+  if (inside && a && /^(rescan|rm-folder)$/.test(a.dataset.act)) return;
+  S.tn = ''; setTimeout(renderSide, 0);
+}, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.tn) { S.tn = ''; renderSide(); } });
 function renderShell() {
   $('#app').innerHTML = `
   <div class="shell">
@@ -106,6 +119,7 @@ function renderShell() {
       </div>
     </aside>
     <section class="main">
+      <div class="topnav" id="topnav" hidden></div>
       <div class="bar">
         <button class="icon-btn side-tg" data-act="side-toggle" title="사이드바 접기·펴기 (Ctrl+B)" aria-label="사이드바 접기·펴기">☰</button>
         <div class="seg modeseg" title="무엇을 찾을까요"><button data-act="mode" data-v="meta" class="on">제목·저자</button><button data-act="mode" data-v="text">본문</button></div>
@@ -129,7 +143,7 @@ function renderShell() {
   $('#q').addEventListener('blur', () => setTimeout(hideSug, 150));
   $('#scope').addEventListener('change', (e) => { S.tscope = e.target.value; if (S.tq) runText(true); });
   $('#sort').addEventListener('change', (e) => { S.sort = e.target.value; renderList(); });
-  setSide(S.sideOff);
+  setSide(S.sideOff); applyNav();
 }
 
 // 구약·신약 묶음: 직접 펼치거나 접은 값이 우선, 정하지 않았으면 선택한 책이 있는 쪽만 펼친다
@@ -179,6 +193,38 @@ function renderSide() {
     ${S.settings.kakao || fillStats().ok ? `<h6>서점 정보</h6><div style="padding:2px 10px 6px">${fillStatsHtml()}</div>${fillJobHtml()}${nav('unmatched', '서점 정보 없음', fillStats().miss + fillStats().wait)}${fillStats().cand ? nav('fillcand', '서점 후보 확인', fillStats().cand) : ''}` : ''}
     <h6>연결된 폴더</h6>
     ${folders || '<div style="padding:4px 10px;color:var(--faint);font-size:12.5px">아직 연결된 폴더가 없습니다.</div>'}`;
+
+  // ----- 상단 메뉴(메뉴 위치를 '상단 메뉴'로 골랐을 때) -----
+  const tb = $('#topnav'); if (!tb) return;
+  if (!isTopNav()) { tb.hidden = true; tb.innerHTML = ''; return; }
+  tb.hidden = false;
+  const isHome = S.nav === 'home' && !S.category && !S.kind && !S.bible;
+  const on = (v) => (v ? ' on' : '');
+  const menuNav = (id, label, n, warn) => `<button class="nav ${S.nav === id && !S.category && !S.kind && !S.bible ? 'on' : ''} ${warn && n ? 'warn' : ''}" data-act="nav" data-v="${id}"><span>${label}</span><span class="n">${num(n)}</span></button>`;
+  const dd = (id, label, active, menu, badge, wide) => `<div class="tn-dd"><button class="tn-b${on(active || S.tn === id)}" data-act="tn" data-v="${id}">${label}${badge ? `<span class="tn-n">${badge}</span>` : ''}<i class="tn-ch">▾</i></button>${S.tn === id ? `<div class="tn-menu${wide ? ' wide' : ''}">${menu}</div>` : ''}</div>`;
+  const onePool = !(catGen.length && catTheo.length);
+  const catMenu = (arr, extra) => (arr.length ? arr.map(catBtn).join('') : '<div class="tn-empty">없습니다</div>') + (extra || '');
+  const noneBtn = none ? `<button class="nav ${S.category === '__none' ? 'on' : ''}" data-act="cat" data-v="__none"><span>미분류</span><span class="n">${num(none)}</span></button>` : '';
+  const lowBtn = low ? menuNav('lowclass', '분류 확인 필요', low, true) : '';
+  const theoNames = new Set(catTheo.map((x) => x[0])), genNames = new Set(catGen.map((x) => x[0]));
+  const grid = (t) => `<div class="tn-bk"><b>${t === 'old' ? '구약 39권' : '신약 27권'}</b><div class="tn-grid">${(S.ref.bibleBooks || []).filter((b) => b.testament === t).map((b) => { const n = bcount.get(b.name) || 0; return `<button class="tn-chip ${S.bible === b.name ? 'on' : ''} ${n ? '' : 'zero'}" data-act="bbook" data-v="${esc(b.name)}" title="${esc(b.name)} · ${num(n)}권">${esc(b.name)}</button>`; }).join('')}</div></div>`;
+  const stat = (S.settings.kakao || fillStats().ok) ? `<div class="tn-col"><h6>서점 정보</h6><div style="padding:2px 4px 6px">${fillStatsHtml()}</div>${fillJobHtml()}${menuNav('unmatched', '서점 정보 없음', fillStats().miss + fillStats().wait)}${fillStats().cand ? menuNav('fillcand', '서점 후보 확인', fillStats().cand) : ''}</div>` : '';
+  const panel = S.tn === 'conn' ? `<div class="tn-panel"><div class="tn-col"><h6>서재 폴더 ${S.lib.folders.length}개</h6>${folders || '<div class="tn-empty">아직 연결된 폴더가 없습니다.</div>'}<div style="margin-top:8px"><button class="btn primary sm" data-act="add-folder">＋ 폴더 연결</button></div></div>${stat}</div>` : '';
+  tb.innerHTML = `
+    <button class="tn-pill${on(isHome)}" data-act="go-home" title="첫 화면으로">⌂ 서재</button>
+    ${cnt.review ? `<button class="tn-pill warnp${on(S.nav === 'review' && !S.category)}" data-act="nav" data-v="review" title="확인이 필요한 책">⚠ 확인 필요 ${num(cnt.review)}</button>` : ''}
+    <div class="tn-strip">
+      ${dd('cat', '분류', S.category && (onePool || genNames.has(S.category) || S.category === '__none'), catMenu(onePool ? catSorted : catGen, noneBtn + lowBtn))}
+      ${onePool ? '' : dd('theo', '신학 분류', S.category && theoNames.has(S.category), catMenu(catTheo))}
+      ${dd('bible', '성경', !!S.bible, grid('old') + grid('new'), '', true)}
+      ${dd('state', '읽기 상태', ['all', 'readlist', 'reading', 'finished'].includes(S.nav) && !S.category && !S.kind && !S.bible, menuNav('all', '전체 문헌', cnt.all) + menuNav('readlist', '★ 읽기 목록', cnt.readlist) + menuNav('reading', '읽는 중', cnt.reading) + menuNav('finished', '완독', cnt.finished), cnt.reading ? num(cnt.reading) : '')}
+      ${dd('kind', '종류', !!S.kind, `<button class="nav ${S.kind === '책' ? 'on' : ''}" data-act="kind" data-v="책"><span>📚 책</span><span class="n">${num(kcnt['책'])}</span></button><button class="nav ${S.kind === '논문' ? 'on' : ''}" data-act="kind" data-v="논문"><span>📄 논문</span><span class="n">${num(kcnt['논문'])}</span></button>` + (S.noText && S.noText.size ? menuNav('notext', '본문 없음 (스캔본)', S.noText.size) : ''))}
+      <i class="tn-sep"></i>
+      <button class="tn-b" data-act="hl-all">▰ 형광펜</button>
+      <button class="tn-b${on(S.nav === 'log' && !S.category && !S.kind && !S.bible)}" data-act="nav" data-v="log">▦ 독서 기록</button>
+    </div>
+    <div class="tn-dd"><button class="tn-conn${on(S.tn === 'conn')}" data-act="tn" data-v="conn">연결 관리 <i class="tn-ch">${S.tn === 'conn' ? '▴' : '▾'}</i></button>${panel}</div>
+    <button class="btn" data-act="settings" title="설정">설정</button>`;
 }
 
 // 사이드바에서 고른 성경 책이 (자료 삭제 등으로) 더는 없으면 선택을 푼다.
@@ -572,6 +618,9 @@ async function settingsModal() {
     <p class="help">PDF에 글자가 들어 있는 책을 앱이 직접 읽어 본문 검색 색인에 보탭니다. 앱이 켜져 있는 동안 한 번에 한 쪽씩만 읽고, 읽은 시간만큼 쉬어서 컴퓨터에 부담을 적게 줍니다. 글자가 없는 스캔본은 읽지 못해 ‘없음’으로 기록됩니다. 한국어OCR 앱이 만든 색인이 있으면 그 색인에 이어서 보탭니다.</p>
     <div id="ix-box"></div>
 ${fillStatsHtml()}
+    <h5 style="margin:18px 0 6px">화면</h5>
+    <div class="field" style="grid-template-columns:110px 1fr"><label>메뉴 위치</label><select id="k-nav"><option value="side" ${isTopNav() ? '' : 'selected'}>왼쪽 사이드바</option><option value="top" ${isTopNav() ? 'selected' : ''}>상단 메뉴</option></select></div>
+    <p class="help" style="margin:2px 0 0 120px">고르면 바로 바뀝니다. 이 컴퓨터에만 적용됩니다.</p>
     <h5 style="margin:18px 0 6px">읽기 기록 동기화</h5>
     <div class="field" style="grid-template-columns:110px 1fr auto"><label>기록 파일</label><input id="k-sync" type="text" value="${esc(S.settings.syncFile || '')}" placeholder="드롭박스·구글 드라이브 안의 읽기기록.md">${window.theologiaDesktop && window.theologiaDesktop.selectSyncFile ? '<span style="display:flex;gap:6px"><button class="btn sm" id="k-sync-pick" type="button">파일 고르기…</button><button class="btn sm" id="k-sync-new" type="button">새로 만들기…</button></span>' : '<span></span>'}</div>
     <div class="field" style="grid-template-columns:110px 1fr auto"><label></label><span></span><button class="btn sm" id="k-sync-run" type="button">지금 동기화</button></div>
@@ -801,6 +850,7 @@ document.addEventListener('click', async (e) => {
   if (act === 'check') { e.stopPropagation(); v && (t.checked ? S.checked.add(v) : S.checked.delete(v)); renderList(); return; }
   switch (act) {
     case 'side-toggle': setSide(!S.sideOff); break;
+    case 'tn': S.tn = S.tn === v ? '' : v; renderSide(); break;
     case 'log-day': LG.sel = v; drawLog(); break;
     case 'log-month': { const t = new Date(); if (v === '0') { LG.month = new Date(t.getFullYear(), t.getMonth(), 1); LG.sel = ymd(t); } else LG.month = new Date(LG.month.getFullYear(), LG.month.getMonth() + Number(v), 1); drawLog(); break; }
     case 'quote-next': Q.k++; drawQuote(); break;
@@ -1203,6 +1253,9 @@ async function openDropped(files) {
 })();
 
 // ---------- 백업에서 되돌리기 ----------
+document.addEventListener('change', (e) => {
+  if (e.target && e.target.id === 'k-nav') { try { localStorage.setItem('tl.nav', e.target.value === 'top' ? 'top' : 'side'); } catch (x) {} S.tn = ''; applyNav(); renderSide(); }
+});
 document.addEventListener('change', async (e) => {
   const f = e.target; if (!f || f.id !== 'bk-file' || !f.files || !f.files[0]) return;
   const file = f.files[0]; let obj;
