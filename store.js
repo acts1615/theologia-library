@@ -192,7 +192,7 @@ function createStore(dataDir) {
     f.lastPage = p; f.lastReadAt = new Date().toISOString();
     const w = workById(f.workId); recompute(w);
     if (w) {
-      if (w.status === 'unread') w.status = 'reading';
+      if (w.status === 'unread' && !w.noAuto) w.status = 'reading';
       const all = filesOf(w.id);
       if (w.status === 'reading' && all.every((x) => x.pages > 0) && all.every((x) => x.lastPage >= x.pages)) w.status = 'finished';
     }
@@ -249,7 +249,7 @@ function createStore(dataDir) {
       if (!(f.pages > 0) && rec.pages > 0) f.pages = rec.pages;
       f.lastPage = f.pages > 0 ? Math.min(rec.lastPage, f.pages) : rec.lastPage; f.lastReadAt = rec.lastReadAt; ch = true;
       const w = workById(f.workId); recompute(w);
-      if (w) { if (w.status === 'unread') w.status = 'reading'; const all = filesOf(w.id); if (w.status === 'reading' && all.every((x) => x.pages > 0) && all.every((x) => x.lastPage >= x.pages)) w.status = 'finished'; }
+      if (w) { if (w.status === 'unread' && !w.noAuto) w.status = 'reading'; const all = filesOf(w.id); if (w.status === 'reading' && all.every((x) => x.pages > 0) && all.every((x) => x.lastPage >= x.pages)) w.status = 'finished'; }
     }
     const max = f.pages > 0 ? f.pages : 100000;
     const bm = (rec.bm || []).filter((x) => x.page >= 1 && x.page <= max).map((x) => ({ id: (f.bookmarks || []).find((o) => o.page === x.page)?.id || 'b' + Math.random().toString(36).slice(2, 9), page: x.page, at: x.at }));
@@ -269,7 +269,7 @@ function createStore(dataDir) {
     for (const [k, v] of Object.entries(patch || {})) {
       const t = EDITABLE[k]; if (!t) continue;
       if (t === 's' && typeof v === 'string') w[k] = v.slice(0, k === 'note' ? 20000 : 1000);
-      else if (t === 'status' && STATUSES.includes(v)) w.status = v;
+      else if (t === 'status' && STATUSES.includes(v)) { w.status = v; if (v === 'unread') w.noAuto = true; else delete w.noAuto; }   // 직접 ‘읽을 예정’으로 돌려 놓았으면 열어 보기만 해서는 다시 읽는 중이 되지 않는다
       else if (t === 'n' && Number.isFinite(Number(v))) { if (!w.autoProgress) w[k] = Math.max(0, Math.min(1e6, Math.round(Number(v)))); }
       else if (t === 'b') w[k] = !!v;
       else if (t === 'a' && Array.isArray(v)) w[k] = v.map(String).map((x) => x.trim()).filter(Boolean).slice(0, 100);
