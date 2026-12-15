@@ -349,9 +349,8 @@ function renderList() {
   const c = $('#content');
   if (!S.lib.works.length) {
     c.innerHTML = `<div class="empty"><div class="big">서재를 시작해 볼까요?</div>
-      <p>PDF가 들어 있는 폴더를 연결하면 하위 폴더까지 찾아서, 같은 책의 분할 파일을 하나의 작품으로 묶어 줍니다.<br>파일은 원래 위치에 그대로 두고, 경로와 정리 내용만 이 서재에 기록합니다.</p>
-      <ol class="first-steps"><li><b>폴더 연결</b> — 책이 들어 있는 폴더를 고르면 PDF·EPUB를 찾아 작품으로 묶습니다.</li><li><b>자동 분류 확인</b> — 이름으로 분류합니다. 왼쪽 ‘분류 확인 필요’에서 틀린 것을 고쳐 주세요. 여러 권을 선택하면 한꺼번에 바꿀 수 있습니다.</li><li><b>서점 정보 채우기</b> — 설정에 카카오 키를 넣으면 표지와 저자를 채웁니다. 키가 없어도 서재는 쓸 수 있습니다.</li><li><b>백업</b> — 설정의 ‘백업 파일 만들기’로 분류와 메모를 가끔 저장해 두세요.</li></ol>
-      ${D ? '<button class="btn primary" data-act="add-folder">＋ 폴더 연결</button>' : '<p style="color:var(--danger)">폴더 연결은 Theologia Library 데스크톱 앱에서만 사용할 수 있습니다.</p>'}</div>`;
+      <p>책이 있는 폴더를 연결하면 PDF·EPUB를 찾아 서재에 모읍니다.<br>파일은 제자리에 그대로 둡니다.</p>
+      ${D ? '<button class="btn primary" data-act="add-folder">＋ 폴더 연결</button> <button class="btn" data-tour="start">둘러보기</button>' : '<p style="color:var(--danger)">폴더 연결은 Theologia Library 데스크톱 앱에서만 사용할 수 있습니다.</p>'}</div>`;
     return;
   }
   const openIdx = S.open ? list.findIndex((w) => w.id === S.open) : -1;
@@ -631,6 +630,7 @@ ${fillStatsHtml()}
     <h5 style="margin:18px 0 6px">화면</h5>
     <div class="field" style="grid-template-columns:110px 1fr"><label>메뉴 위치</label><select id="k-nav"><option value="side" ${isTopNav() ? '' : 'selected'}>왼쪽 사이드바</option><option value="top" ${isTopNav() ? 'selected' : ''}>상단 메뉴</option></select></div>
     <p class="help" style="margin:2px 0 0 120px">고르면 바로 바뀝니다. 이 컴퓨터에만 적용됩니다.</p>
+    <div class="field" style="grid-template-columns:110px 1fr"><label>처음 안내</label><span><button class="btn sm" id="tour-again" type="button">둘러보기 다시 하기</button></span></div>
     <h5 style="margin:18px 0 6px">읽기 기록 동기화</h5>
     <div class="field" style="grid-template-columns:110px 1fr auto"><label>기록 파일</label><input id="k-sync" type="text" value="${esc(S.settings.syncFile || '')}" placeholder="드롭박스·구글 드라이브 안의 읽기기록.md">${window.theologiaDesktop && window.theologiaDesktop.selectSyncFile ? '<span style="display:flex;gap:6px"><button class="btn sm" id="k-sync-pick" type="button">파일 고르기…</button><button class="btn sm" id="k-sync-new" type="button">새로 만들기…</button></span>' : '<span></span>'}</div>
     <div class="field" style="grid-template-columns:110px 1fr auto"><label></label><span></span><button class="btn sm" id="k-sync-run" type="button">지금 동기화</button></div>
@@ -1026,6 +1026,71 @@ document.addEventListener('click', async (e) => {
   const c = await checkUpdate(true); b.disabled = false;
   if (msg) msg.textContent = c.error ? c.error : c.available ? `새 버전 ver${c.latest.version}이 있습니다. 왼쪽 아래에서 업데이트하세요.` : '최신 버전입니다.';
 });
+// ---------- 둘러보기: 말풍선이 처음 쓸 때 해야 할 일을 하나씩 짚어 준다 ----------
+let TOUR = null;   // { i, t0, timer }
+const tourDone = () => { try { return localStorage.getItem('tl.tour') === 'done'; } catch (e) { return false; } };
+const tourMark = () => { try { localStorage.setItem('tl.tour', 'done'); } catch (e) {} };
+function tourSteps() {
+  const top = isTopNav();
+  return [
+    { text: '책이 있는 폴더를 연결하세요.', auto: true,
+      target: () => (top ? $('.tn-panel [data-act=add-folder]') : $('.side-foot [data-act=add-folder]')),
+      prep: () => { if (top) { if (S.tn !== 'conn') { S.tn = 'conn'; renderSide(); } } else if (S.sideOff) setSide(false); },
+      done: () => S.lib.folders.length > 0, skipIf: () => S.lib.folders.length > 0, after: () => { if (S.tn) { S.tn = ''; renderSide(); } } },
+    { text: '제목, 저자, 본문으로 책을 찾습니다.', target: () => $('#q') },
+    { text: '분류와 성경 책별로 모아 봅니다.', target: () => (top ? $('.tn-strip') : $('#side')), prep: () => { if (!top && S.sideOff) setSide(false); } },
+    { text: '책을 누르면 상세가 열리고, 읽기 버튼으로 읽습니다.', target: () => $('.card, .ltable tbody tr'), wait: 8000, prep: () => { if (isHome()) { S.nav = 'all'; S.category = ''; S.bible = ''; S.kind = ''; S.limit = 120; renderList(); renderSide(); } } },
+    { text: '읽은 책은 여기에 모이고, 빼기도 됩니다.', target: () => (top ? $('.tn-b[data-v=state]') : $('#side [data-act=nav][data-v=reading]')) },
+    { text: top ? '연결 관리에서 PC와 맥북의 읽던 쪽을 맞춥니다.' : '설정 아래쪽에서 PC와 맥북의 읽던 쪽을 맞춥니다.', target: () => (top ? $('.tn-conn') : $('.side-foot [data-act=settings]')), last: true },
+  ];
+}
+function tourEl() { let el = $('#tour'); if (!el) { el = document.createElement('div'); el.id = 'tour'; el.className = 'tour'; document.body.appendChild(el); } return el; }
+function tourEnd() { if (TOUR) clearInterval(TOUR.timer); TOUR = null; const el = $('#tour'); if (el) el.remove(); tourMark(); if (S.tn) { S.tn = ''; renderSide(); } }
+function tourOffer() {
+  if (tourDone() || TOUR || S.lib.folders.length || S.lib.works.length) return;
+  const el = tourEl();
+  el.innerHTML = '<div class="tour-dim"></div><div class="tour-bubble center"><div class="tb-t">처음이신가요?<br>하나씩 짚어 드릴게요.</div><div class="tb-f"><button data-tour="skip">건너뛰기</button><button class="primary" data-tour="start">시작</button></div></div>';
+}
+function tourStart() { const o = $('#tour'); if (o) o.remove(); TOUR = { i: -1, t0: 0, timer: setInterval(tourTick, 300) }; tourNext(); }
+function tourNext() {
+  const steps = tourSteps();
+  let i = TOUR.i;
+  const prev = steps[i]; if (prev && prev.after) prev.after();
+  do { i++; } while (i < steps.length && steps[i].skipIf && steps[i].skipIf());
+  if (i >= steps.length) { tourEnd(); return; }
+  TOUR.i = i; TOUR.t0 = Date.now(); const st = steps[i]; if (st.prep) st.prep();
+  tourTick();
+}
+function tourTick() {
+  if (!TOUR) return;
+  const steps = tourSteps(); const st = steps[TOUR.i]; if (!st) { tourEnd(); return; }
+  const el = tourEl();
+  if (window.TLReader && window.TLReader.isOpen()) { el.style.display = 'none'; return; }
+  if (st.done && st.done()) { tourNext(); return; }
+  if (st.prep && st.auto) st.prep();
+  const t = st.target();
+  if (!t || !t.getClientRects().length) {
+    if (st.wait && Date.now() - TOUR.t0 < st.wait) { el.style.display = 'none'; return; }
+    if (!st.auto) { tourNext(); return; }
+    el.style.display = 'none'; return;
+  }
+  el.style.display = '';
+  const r = t.getBoundingClientRect(); const pad = 6;
+  const bw = 290; const below = r.bottom + 16 + 120 < innerHeight;
+  const left = Math.max(12, Math.min(innerWidth - bw - 12, r.left + r.width / 2 - bw / 2));
+  const top = below ? r.bottom + 16 : Math.max(12, r.top - 16 - 120);
+  el.innerHTML = `<div class="tour-ring" style="left:${r.left - pad}px;top:${r.top - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px"></div>
+    <div class="tour-bubble" style="left:${left}px;top:${top}px;width:${bw}px"><div class="tb-t">${esc(typeof st.text === 'function' ? st.text() : st.text)}</div>
+    <div class="tb-f"><span>${TOUR.i + 1} / ${steps.length}</span><button data-tour="skip">건너뛰기</button>${st.auto ? '' : `<button class="primary" data-tour="next">${st.last ? '끝' : '다음'}</button>`}</div></div>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-tour]'); if (b) {
+    const a = b.dataset.tour; if (a === 'skip') tourEnd(); else if (a === 'start') tourStart(); else if (a === 'next') tourNext();
+    return;
+  }
+  if (e.target.closest && e.target.closest('#tour-again')) { closeModal(); try { localStorage.removeItem('tl.tour'); } catch (x) {} setSide(false); tourStart(); }
+}, true);
+
 (async function init() {
   renderShell();
   try {
@@ -1034,7 +1099,7 @@ document.addEventListener('click', async (e) => {
     { const v = document.querySelector('.brand .ver'); if (v) v.textContent = 'ver' + (st.version || ''); }
   } catch (e) { $('#content').innerHTML = `<div class="empty"><div class="big">서재를 불러오지 못했습니다</div><p>${esc(e.message)}</p></div>`; return; }
   if (PANE) { const pg = Number(new URLSearchParams(location.search).get('page')) || 0; if (window.TLReader) window.TLReader.open({ fileId: PANE, page: pg || undefined }); return; }
-  renderAll();
+  renderAll(); tourOffer();
   refreshAll(); // 앱을 켤 때 연결된 폴더의 변경 사항을 조용히 반영
   setTimeout(loadSearchStatus, 1500);
   setTimeout(() => checkUpdate(false, true), 4000);

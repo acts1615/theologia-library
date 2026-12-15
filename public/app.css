@@ -537,3 +537,14 @@ body.nav-top .upd{display:flex;bottom:24px}
 @media (max-width:1100px){.tn-panel{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:14px}}
 
 .tn-hr{height:1px;background:var(--line);margin:4px 6px}
+
+/* 둘러보기 말풍선 */
+.tour{position:fixed;inset:0;z-index:400;pointer-events:none}
+.tour-dim{position:absolute;inset:0;background:#0000004d}
+.tour-ring{position:absolute;border-radius:12px;box-shadow:0 0 0 3px #ffb347,0 0 0 9999px #0000004d;pointer-events:none;transition:all .2s}
+.tour-bubble{position:absolute;pointer-events:auto;background:#fffdf5;border:1px solid #e3b878;border-radius:12px;padding:14px 16px;box-shadow:0 12px 32px #0000004d}
+.tour-bubble.center{left:50%;top:50%;transform:translate(-50%,-50%);width:300px}
+.tb-t{font-size:16px;line-height:1.5;font-weight:600;color:#2d302b}
+.tb-f{display:flex;align-items:center;gap:8px;margin-top:12px}.tb-f span{flex:1;font-size:12.5px;color:var(--muted)}
+.tb-f button{border:1px solid var(--line-strong);background:#fff;border-radius:8px;padding:6px 14px}.tb-f button.primary{background:var(--olive);border-color:var(--olive);color:#fff}
+.tour-bubble.center .tb-f{justify-content:flex-end}
