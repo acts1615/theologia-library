@@ -230,10 +230,34 @@ function createStore(dataDir) {
       out.push({ id, page, at }); if (out.length >= 500) break;
     }
     out.sort((x, y) => x.page - y.page);
+    // 지운 책갈피는 ‘지운 시각’을 남긴다(동기화할 때 다른 컴퓨터에서 되살아나지 않게)
+    const now = new Date().toISOString(); const del = Object.assign({}, f.bmDel);
+    for (const o of f.bookmarks || []) if (!out.some((x) => x.page === o.page)) del[o.page] = now;
+    for (const x of out) delete del[x.page];
+    if (Object.keys(del).length) f.bmDel = del; else delete f.bmDel;
     if (out.length) f.bookmarks = out; else delete f.bookmarks;
     touch(); return { file: f, work: workById(f.workId) };
   }
   const fileById = (id) => state.files.find((f) => f.id === id);
+  // 동기화(sync.js)용
+  const syncFiles = () => state.files;
+  function setFps(map) { let n = 0; for (const f of state.files) { const m = map.get(f.id); if (m) { f.fp = m.fp; f.fpSig = m.sig; n++; } } if (n) touch(); }
+  function applySync(fid, rec) {
+    const f = state.files.find((x) => x.id === fid); if (!f) return false; let ch = false;
+    if (rec.lastReadAt && (!f.lastReadAt || rec.lastReadAt > f.lastReadAt)) {
+      if (!(f.pages > 0) && rec.pages > 0) f.pages = rec.pages;
+      f.lastPage = f.pages > 0 ? Math.min(rec.lastPage, f.pages) : rec.lastPage; f.lastReadAt = rec.lastReadAt; ch = true;
+      const w = workById(f.workId); recompute(w);
+      if (w) { if (w.status === 'unread') w.status = 'reading'; const all = filesOf(w.id); if (w.status === 'reading' && all.every((x) => x.pages > 0) && all.every((x) => x.lastPage >= x.pages)) w.status = 'finished'; }
+    }
+    const max = f.pages > 0 ? f.pages : 100000;
+    const bm = (rec.bm || []).filter((x) => x.page >= 1 && x.page <= max).map((x) => ({ id: (f.bookmarks || []).find((o) => o.page === x.page)?.id || 'b' + Math.random().toString(36).slice(2, 9), page: x.page, at: x.at }));
+    const same = (p, q) => JSON.stringify((p || []).map((x) => [x.page, x.at])) === JSON.stringify(q.map((x) => [x.page, x.at]));
+    if (!same(f.bookmarks, bm)) { if (bm.length) f.bookmarks = bm; else delete f.bookmarks; ch = true; }
+    const dels = rec.del || {};
+    if (JSON.stringify(f.bmDel || {}) !== JSON.stringify(dels)) { if (Object.keys(dels).length) f.bmDel = dels; else delete f.bmDel; ch = true; }
+    if (ch) touch(); return ch;
+  }
 
   const EDITABLE = {
     title: 's', author: 's', publisher: 's', year: 's', isbn: 's', category: 's', kind: 's', note: 's', coverUrl: 's', storeUrl: 's', source: 's',
@@ -442,7 +466,7 @@ function createStore(dataDir) {
 
   try { splitVolumes(); } catch {}
   try { if (cleanTitles()) touch(); } catch {}
-  return { addAdhoc, keepAdhoc, pruneTemp, removeAdhoc, fileById, setFilePages, setFileProgress, setFileMarks, setFileBookmarks, scan, updateWork, mergeWorks, detachFile, moveFile, deleteWork, removeFolder, applyCandidate, fillEmpty, replaceBookstore, clearRecheck, markSkip, classifyAll, confirmClass, filesOfWork, snapshot, raw, restore, flush, workById };
+  return { syncFiles, setFps, applySync, addAdhoc, keepAdhoc, pruneTemp, removeAdhoc, fileById, setFilePages, setFileProgress, setFileMarks, setFileBookmarks, scan, updateWork, mergeWorks, detachFile, moveFile, deleteWork, removeFolder, applyCandidate, fillEmpty, replaceBookstore, clearRecheck, markSkip, classifyAll, confirmClass, filesOfWork, snapshot, raw, restore, flush, workById };
 }
 
 module.exports = { createStore };

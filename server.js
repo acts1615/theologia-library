@@ -42,16 +42,16 @@ async function yes24Test(key) {
 // 서점 API 키: data/settings.json (exe 옆 settings.json 도 읽음)
 function createSettings(dataDir, extraDirs = []) {
   const file = path.join(dataDir, 'settings.json');
-  const KEYS = ['KAKAO_REST_API_KEY', 'YES24_API_KEY', 'SEARCH_INDEX_PATH', 'NL_CERT_KEY', 'NOTES_DIR'];
+  const KEYS = ['KAKAO_REST_API_KEY', 'YES24_API_KEY', 'SEARCH_INDEX_PATH', 'NL_CERT_KEY', 'NOTES_DIR', 'SYNC_DIR', 'SYNC_NAME'];
   const apply = (obj) => { for (const k of KEYS) if (obj && typeof obj[k] === 'string' && obj[k].trim()) process.env[k] = obj[k].trim(); };
   for (const d of [...extraDirs, dataDir]) { try { apply(JSON.parse(fs.readFileSync(path.join(d, 'settings.json'), 'utf8'))); } catch {} }
   return {
-    status: () => ({ dataDir, build: (() => { try { return require('./build.json').build; } catch { return ''; } })(), version: versionOf((() => { try { return require('./build.json').seq; } catch { return 0; } })()), kakao: !!process.env.KAKAO_REST_API_KEY, yes24: !!process.env.YES24_API_KEY, nl: !!process.env.NL_CERT_KEY, searchIndex: process.env.SEARCH_INDEX_PATH || '', notesDir: process.env.NOTES_DIR || '' }),
+    status: () => ({ dataDir, build: (() => { try { return require('./build.json').build; } catch { return ''; } })(), version: versionOf((() => { try { return require('./build.json').seq; } catch { return 0; } })()), kakao: !!process.env.KAKAO_REST_API_KEY, yes24: !!process.env.YES24_API_KEY, nl: !!process.env.NL_CERT_KEY, searchIndex: process.env.SEARCH_INDEX_PATH || '', notesDir: process.env.NOTES_DIR || '', syncDir: process.env.SYNC_DIR || '', syncName: process.env.SYNC_NAME || '' }),
     save(input) {
       let cur = {}; try { cur = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
       for (const k of KEYS) if (typeof input[k] === 'string') {
         const v = input[k].trim();
-        if (v && k === 'NOTES_DIR') { try { fs.mkdirSync(v, { recursive: true }); if (!fs.statSync(v).isDirectory()) throw new Error('x'); } catch { throw new Error('노트 폴더를 만들거나 열 수 없습니다. 경로를 확인해 주세요.'); } }
+        if (v && (k === 'NOTES_DIR' || k === 'SYNC_DIR')) { try { fs.mkdirSync(v, { recursive: true }); if (!fs.statSync(v).isDirectory()) throw new Error('x'); } catch { throw new Error('폴더를 만들거나 열 수 없습니다. 경로를 확인해 주세요.'); } }
         if (v) { cur[k] = v; process.env[k] = v; } else { delete cur[k]; delete process.env[k]; }
       }
       fs.writeFileSync(file, JSON.stringify(cur, null, 2));
@@ -81,6 +81,8 @@ function createServer({ publicDir, dataDir, settingsDirs = [], restart = null })
   try { const n = fillMagazines(); if (n) console.log('월간지 정보 채움:', n); } catch (e) { console.error('magazine fill failed', e.message); }
   const settings = createSettings(dataDir, settingsDirs);
   const notes = createNotes(() => process.env.NOTES_DIR);
+  const sync = require('./sync').createSync({ store, getDir: () => process.env.SYNC_DIR, getName: () => process.env.SYNC_NAME });
+  sync.start();
   const cur = (() => { try { const b = require('./build.json'); return { seq: Number(b.seq) || 0, version: versionOf(b.seq) }; } catch { return { seq: 0, version: versionOf(0) }; } })();
   const updater = createUpdater({ dataDir, current: cur, restart });
   const search = require('./searchsvc.js').createSearch({ store, dataDir });
@@ -373,13 +375,15 @@ function createServer({ publicDir, dataDir, settingsDirs = [], restart = null })
         if (!process.env.KAKAO_REST_API_KEY) return sendJson(res, 200, { ...job, error: '카카오 REST API 키가 필요합니다.' });
         startJob(!!b.force); return sendJson(res, 200, job);
       }
+      if (p === '/api/sync/status' && m === 'GET') return sendJson(res, 200, sync.status());
+      if (p === '/api/sync/run' && m === 'POST') { const out = await sync.run(); return sendJson(res, 200, { sync: out, library: store.snapshot() }); }
       if ((r = p.match(/^\/api\/library\/files\/([^/]+)\/(progress|pages)$/)) && m === 'POST') {
         const b = await readBody(req); const fid = decodeURIComponent(r[1]);
-        const out = r[2] === 'progress' ? store.setFileProgress(fid, b.page, b.pages) : store.setFilePages(fid, b.pages);
+        const out = r[2] === 'progress' ? store.setFileProgress(fid, b.page, b.pages) : store.setFilePages(fid, b.pages); sync.poke();
         return out ? sendJson(res, 200, out) : sendJson(res, 400, { error: '기록하지 못했습니다.' });
       }
       if ((r = p.match(/^\/api\/library\/files\/([^/]+)\/bookmarks$/)) && m === 'PUT') {
-        const b = await readBody(req); const out = store.setFileBookmarks(decodeURIComponent(r[1]), b.bookmarks);
+        const b = await readBody(req); const out = store.setFileBookmarks(decodeURIComponent(r[1]), b.bookmarks); sync.poke();
         return out ? sendJson(res, 200, out) : sendJson(res, 404, { error: '파일을 찾을 수 없습니다.' });
       }
       if ((r = p.match(/^\/api\/library\/files\/([^/]+)\/marks$/)) && m === 'PUT') {
@@ -471,7 +475,7 @@ function createServer({ publicDir, dataDir, settingsDirs = [], restart = null })
       if (!res.headersSent) sendJson(res, 500, { error: '서버 오류가 발생했습니다.' }); else res.end();
     }
   });
-  server.on('close', () => { store.flush(); hl.flush(); rlog.flush(); indexer.close(); search.close(); });
+  server.on('close', () => { sync.stop(); store.flush(); hl.flush(); rlog.flush(); indexer.close(); search.close(); });
   server.flushStore = () => store.flush();
   return server;
 }
