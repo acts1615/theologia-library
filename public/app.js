@@ -181,7 +181,7 @@ function renderSide() {
   $('#side').innerHTML = `
     ${S.refreshing ? '<div class="busy"><i class="dot"></i>폴더 갱신 중…</div>' : ''}
     <h6>서재</h6>
-    <button class="nav ${S.nav === 'home' && !S.category && !S.kind && !S.bible ? 'on' : ''}" data-act="go-home"><span>⌂ 홈</span></button>${nav('all', '전체 문헌', cnt.all)}${nav('readlist', '★ 읽기 목록', cnt.readlist)}${nav('reading', '읽는 중', cnt.reading)}${nav('unread', '읽을 예정', cnt.unread)}${nav('finished', '완독', cnt.finished)}${nav('review', '확인 필요', cnt.review, true)}
+    <button class="nav ${S.nav === 'home' && !S.category && !S.kind && !S.bible ? 'on' : ''}" data-act="go-home"><span>⌂ 홈</span></button>${nav('all', '전체 문헌', cnt.all)}${nav('readlist', '★ 읽기 목록', cnt.readlist)}${nav('reading', '읽는 중', cnt.reading)}${nav('unread', '읽을 예정', cnt.unread)}${nav('finished', '완독', cnt.finished)}${nav('review', '같은 책 묶음 확인', cnt.review, true)}
     <h6>기록</h6><button class="nav" data-act="hl-all"><span>▰ 형광펜 모아보기</span></button><button class="nav ${S.nav === 'log' && !S.category && !S.kind && !S.bible ? 'on' : ''}" data-act="nav" data-v="log"><span>▦ 독서 기록</span></button>
     <h6>종류</h6>
     <button class="nav ${S.kind === '책' ? 'on' : ''}" data-act="kind" data-v="책"><span>📚 책</span><span class="n">${num(kcnt['책'])}</span></button><button class="nav ${S.kind === '논문' ? 'on' : ''}" data-act="kind" data-v="논문"><span>📄 논문</span><span class="n">${num(kcnt['논문'])}</span></button>
@@ -223,12 +223,11 @@ function renderSide() {
   const panel = S.tn === 'conn' ? `<div class="tn-panel">${folderCol}${fillCol}${syncCol}${apiCol}</div>` : '';
   tb.innerHTML = `
     <button class="tn-pill${on(isHome)}" data-act="go-home" title="첫 화면으로">⌂ 서재</button>
-    ${cnt.review ? `<button class="tn-pill warnp${on(S.nav === 'review' && !S.category)}" data-act="nav" data-v="review" title="확인이 필요한 책">⚠ 확인 필요 ${num(cnt.review)}</button>` : ''}
     <div class="tn-strip">
       ${dd('cat', '분류', S.category && (onePool || genNames.has(S.category) || S.category === '__none'), catMenu(onePool ? catSorted : catGen, noneBtn + lowBtn))}
       ${onePool ? '' : dd('theo', '신학 분류', S.category && theoNames.has(S.category), catMenu(catTheo))}
       ${dd('bible', '성경', !!S.bible, grid('old') + grid('new'), '', true)}
-      ${dd('state', '읽기 상태', ['all', 'readlist', 'reading', 'finished'].includes(S.nav) && !S.category && !S.kind && !S.bible, menuNav('all', '전체 문헌', cnt.all) + menuNav('readlist', '★ 읽기 목록', cnt.readlist) + menuNav('reading', '읽는 중', cnt.reading) + menuNav('finished', '완독', cnt.finished), cnt.reading ? num(cnt.reading) : '')}
+      ${dd('state', '읽기 상태', ['all', 'readlist', 'reading', 'finished', 'review'].includes(S.nav) && !S.category && !S.kind && !S.bible, menuNav('all', '전체 문헌', cnt.all) + menuNav('readlist', '★ 읽기 목록', cnt.readlist) + menuNav('reading', '읽는 중', cnt.reading) + menuNav('finished', '완독', cnt.finished) + (cnt.review ? '<div class="tn-hr"></div>' + menuNav('review', '같은 책 묶음 확인', cnt.review, true) : ''), cnt.reading ? num(cnt.reading) : '')}
       ${dd('kind', '종류', !!S.kind, `<button class="nav ${S.kind === '책' ? 'on' : ''}" data-act="kind" data-v="책"><span>📚 책</span><span class="n">${num(kcnt['책'])}</span></button><button class="nav ${S.kind === '논문' ? 'on' : ''}" data-act="kind" data-v="논문"><span>📄 논문</span><span class="n">${num(kcnt['논문'])}</span></button>` + (S.noText && S.noText.size ? menuNav('notext', '본문 없음 (스캔본)', S.noText.size) : ''))}
       <i class="tn-sep"></i>
       <button class="tn-b" data-act="hl-all">▰ 형광펜</button>
@@ -276,7 +275,7 @@ function row(w) {
     <td class="c-n">${files.length}</td><td class="c-rdt">${readBtn(w, 'rd')}</td></tr>`;
 }
 
-const NAVLABEL = { reading: '읽는 중', unread: '읽을 예정', finished: '완독', review: '확인 필요', readlist: '★ 읽기 목록', unmatched: '서점 정보 없음', fillcand: '서점 후보 확인', lowclass: '분류 확인 필요', notext: '본문 없음(스캔본)' };
+const NAVLABEL = { reading: '읽는 중', unread: '읽을 예정', finished: '완독', review: '같은 책 묶음 확인', readlist: '★ 읽기 목록', unmatched: '서점 정보 없음', fillcand: '서점 후보 확인', lowclass: '분류 확인 필요', notext: '본문 없음(스캔본)' };
 function scopeInfo() {
   const parts = [];
   if (S.nav !== 'all' && NAVLABEL[S.nav]) parts.push(NAVLABEL[S.nav]);
