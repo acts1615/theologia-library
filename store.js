@@ -245,6 +245,10 @@ function createStore(dataDir) {
   function setFps(map) { let n = 0; for (const f of state.files) { const m = map.get(f.id); if (m) { f.fp = m.fp; f.fpSig = m.sig; n++; } } if (n) touch(); }
   function applySync(fid, rec) {
     const f = state.files.find((x) => x.id === fid); if (!f) return false; let ch = false;
+    if (rec.resetAt && (!f.readReset || rec.resetAt > f.readReset)) {
+      f.readReset = rec.resetAt; ch = true;
+      if (f.lastReadAt && f.lastReadAt <= rec.resetAt) { delete f.lastPage; delete f.lastReadAt; const w0 = workById(f.workId); recompute(w0); if (w0) { if (!w0.autoProgress) w0.currentPage = 0; if (w0.status === 'reading') { w0.status = 'unread'; w0.noAuto = true; } } }
+    }
     if (rec.lastReadAt && (!f.lastReadAt || rec.lastReadAt > f.lastReadAt)) {
       if (!(f.pages > 0) && rec.pages > 0) f.pages = rec.pages;
       f.lastPage = f.pages > 0 ? Math.min(rec.lastPage, f.pages) : rec.lastPage; f.lastReadAt = rec.lastReadAt; ch = true;
@@ -264,8 +268,16 @@ function createStore(dataDir) {
     title: 's', author: 's', publisher: 's', year: 's', isbn: 's', category: 's', kind: 's', note: 's', coverUrl: 's', storeUrl: 's', source: 's',
     status: 'status', currentPage: 'n', totalPages: 'n', review: 'b', inList: 'b', bibleBooks: 'a', tags: 'a', categories: 'a',
   };
+  // ‘읽는 중에서 빼기’: 읽던 쪽 기록을 지우고 읽을 예정으로 돌린다. 열어 보기만 해서는 다시 읽는 중이 되지 않는다.
+  function resetReading(w) {
+    const now = new Date().toISOString();
+    for (const f of filesOf(w.id)) { delete f.lastPage; delete f.lastReadAt; f.readReset = now; }
+    recompute(w); if (!w.autoProgress) w.currentPage = 0;
+    w.status = 'unread'; w.noAuto = true; w.lastReadAt = null;
+  }
   function updateWork(id, patch) {
     const w = workById(id); if (!w) return null;
+    if (patch && patch.resetReading) { resetReading(w); touch(); return w; }
     for (const [k, v] of Object.entries(patch || {})) {
       const t = EDITABLE[k]; if (!t) continue;
       if (t === 's' && typeof v === 'string') w[k] = v.slice(0, k === 'note' ? 20000 : 1000);

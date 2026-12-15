@@ -39,8 +39,11 @@ async function fingerprint(file, size) {
 // 두 기록(읽던 쪽 + 책갈피)을 합친다. 읽던 쪽은 나중에 읽은 것, 책갈피는 쪽마다 가장 나중 행동(만들기/지우기)이 이긴다.
 function mergeRec(a, b) {
   a = a || {}; b = b || {};
-  const newer = (b.lastReadAt || '') > (a.lastReadAt || '') ? b : a;
+  const ra = (a.resetAt || '') > (b.resetAt || '') ? (a.resetAt || '') : (b.resetAt || '');   // 읽는 중에서 뺀 시각: 그보다 이전 읽기 기록은 무효
+  const ok = (r) => (r.lastReadAt || '') > ra;
+  const newer = ok(b) && (!ok(a) || (b.lastReadAt || '') > (a.lastReadAt || '')) ? b : ok(a) ? a : {};
   const out = { title: b.title || a.title || '', lastPage: newer.lastPage || 0, lastReadAt: newer.lastReadAt || null, pages: Math.max(a.pages || 0, b.pages || 0) };
+  if (ra) out.resetAt = ra;
   const ev = new Map();
   const put = (page, at, on) => { const cur = ev.get(page); if (!cur || at > cur.at || (at === cur.at && on)) ev.set(page, { at, on }); };
   for (const r of [a, b]) {
@@ -52,7 +55,7 @@ function mergeRec(a, b) {
   out.bm.sort((x, y) => x.page - y.page);
   return out;
 }
-const empty = (r) => !r || (!r.lastReadAt && !(r.bm && r.bm.length) && !Object.keys(r.del || {}).length);
+const empty = (r) => !r || (!r.lastReadAt && !r.resetAt && !(r.bm && r.bm.length) && !Object.keys(r.del || {}).length);
 
 function createSync({ store, getFile }) {
   let running = false, last = null, timer = null, poke_ = null;
@@ -89,7 +92,7 @@ function createSync({ store, getFile }) {
       const books = remote.books; const before = JSON.stringify(books);
       let pulled = 0, pushed = 0;
       for (const [fp, f] of local) {
-        const mine = { title: (store.workOf ? (store.workOf(f.id) || {}).title : '') || '', lastPage: f.lastPage || 0, lastReadAt: f.lastReadAt || null, pages: f.pages || 0, bm: (f.bookmarks || []).map((b) => ({ page: b.page, at: b.at })), del: f.bmDel || {} };
+        const mine = { title: (store.workOf ? (store.workOf(f.id) || {}).title : '') || '', lastPage: f.lastPage || 0, lastReadAt: f.lastReadAt || null, resetAt: f.readReset || '', pages: f.pages || 0, bm: (f.bookmarks || []).map((b) => ({ page: b.page, at: b.at })), del: f.bmDel || {} };
         if (empty(mine) && empty(books[fp])) continue;
         const merged = mergeRec(mine, books[fp]);
         if (store.applySync(f.id, merged)) pulled++;

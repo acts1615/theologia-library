@@ -278,9 +278,10 @@ function renderList() {
   if (S.checked.size) {
     sb.hidden = false;
     sb.innerHTML = `<b>${S.checked.size}개 선택</b>
-      <button class="btn sm primary" data-act="merge" ${S.checked.size < 2 ? 'disabled' : ''}>하나의 작품으로 합치기</button>
+      ${S.nav === 'reading' ? '<button class="btn sm primary" data-act="bulk-unreading">읽는 중에서 빼기 (읽은 기록 지움)</button>' : ''}${S.nav === 'readlist' ? '<button class="btn sm primary" data-act="bulk-list" data-v="0">읽기 목록에서 빼기</button>' : ''}
+      <button class="btn sm ${S.nav === 'reading' || S.nav === 'readlist' ? '' : 'primary'}" data-act="merge" ${S.checked.size < 2 ? 'disabled' : ''}>하나의 작품으로 합치기</button>
       <button class="btn sm" data-act="bulk-list" data-v="1">★ 읽기 목록에 넣기</button>
-      <button class="btn sm" data-act="bulk-list" data-v="0">읽기 목록에서 빼기</button>
+      ${S.nav === 'readlist' ? '' : '<button class="btn sm" data-act="bulk-list" data-v="0">읽기 목록에서 빼기</button>'}
       <span class="selsep"></span>
       <button class="btn sm" data-act="bulk-status" data-v="unread">읽을 예정으로</button>
       <button class="btn sm" data-act="bulk-status" data-v="reading">읽는 중으로</button>
@@ -375,6 +376,7 @@ function renderDrawer() {
     ${missing ? `<div class="note-warn">${missing}개 파일을 찾을 수 없습니다. 이동하거나 삭제됐을 수 있습니다. 폴더를 다시 스캔하면 새 위치의 파일이 새로 등록됩니다.</div>` : ''}
     <div class="sec"><button class="btn ${w.inList ? '' : 'primary'}" data-act="toggle-list" data-v="${w.id}">${w.inList ? '★ 읽기 목록에서 빼기' : '☆ 읽기 목록에 넣기'}</button></div>
     <div class="sec"><div class="seg">${Object.entries(STATUS).map(([k, v]) => `<button class="${w.status === k ? 'on' : ''}" data-act="status" data-v="${k}">${v}</button>`).join('')}</div></div>
+    ${w.status === 'reading' ? `<div class="sec"><button class="btn" data-act="unreading" data-v="${w.id}">읽는 중에서 빼기 (읽은 기록 지움)</button></div>` : ''}
     <div class="sec"><h5>읽은 쪽</h5>${w.autoProgress ? `
       <div class="resume">${w.totalPages > 0 ? `<div class="prog big"><i style="width:${pct(w)}%"></i></div>` : ''}
         <div class="rtxt">${w.totalPages > 0 ? `${num(w.currentPage)} / ${num(w.totalPages)}쪽 · ${pct(w)}%${w.progressPartial ? ' (쪽수 확인 중)' : ''}` : '읽은 기록이 자동으로 쌓입니다'}${w.lastReadAt ? `<small>마지막 ${esc(ago(w.lastReadAt))}</small>` : ''}</div>
@@ -422,6 +424,10 @@ const tagsHtml = (w) => w.tags.map((t, i) => `<span class="tag">${esc(t)}<button
 
 // ---------- 저장 ----------
 const pending = new Map(); let saveTimer = null;
+// 읽는 중에서 빼기: 서버가 읽은 쪽 기록을 지우고 읽을 예정으로 돌린다(화면에도 같은 값을 바로 반영)
+function dropReading(ids) {
+  for (const id of ids) { const w = work(id); if (!w) continue; queueSave(id, { resetReading: true }); delete w.resetReading; w.status = 'unread'; w.lastReadAt = null; w.currentPage = 0; for (const f of filesOf(id)) { delete f.lastPage; delete f.lastReadAt; } }
+}
 function queueSave(id, patch) {
   const w = work(id); if (!w) return;
   Object.assign(w, patch);
@@ -901,6 +907,8 @@ document.addEventListener('click', async (e) => {
     case 'mode': setMode(v); break;
     case 'view': S.view = v; try { localStorage.setItem('tl.view', v); } catch (e) {} renderList(); break;
     case 'toggle-list': { e.stopPropagation(); const w = work(v); if (w) { queueSave(w.id, { inList: !w.inList }); renderList(); if (S.open === w.id) renderDrawer(); toast(w.inList ? '읽기 목록에 넣었습니다.' : '읽기 목록에서 뺐습니다.'); } break; }
+    case 'unreading': { const w = work(v); if (w) { dropReading([w.id]); renderList(); renderSide(); renderDrawer(); toast('읽는 중에서 뺐습니다. 읽은 쪽 기록을 지웠습니다. (책갈피는 그대로입니다)'); } break; }
+    case 'bulk-unreading': { const ids = [...S.checked]; dropReading(ids); S.checked.clear(); renderList(); renderSide(); toast(`${ids.length}권을 읽는 중에서 뺐습니다. 읽은 쪽 기록을 지웠습니다. (책갈피는 그대로입니다)`); break; }
     case 'bulk-list': { const on = v === '1'; for (const id of S.checked) queueSave(id, { inList: on }); toast(`${S.checked.size}권을 읽기 목록${on ? '에 넣었습니다' : '에서 뺐습니다. (읽는 중·읽을 예정 같은 읽기 상태는 그대로입니다)'}.`); S.checked.clear(); renderList(); renderSide(); break; }
     case 'bulk-cat': {
       const ids = [...S.checked]; if (!ids.length) break;
