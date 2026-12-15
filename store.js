@@ -241,6 +241,7 @@ function createStore(dataDir) {
   const fileById = (id) => state.files.find((f) => f.id === id);
   // 동기화(sync.js)용
   const syncFiles = () => state.files;
+  const workOf = (fid) => { const f = state.files.find((x) => x.id === fid); return f ? workById(f.workId) : null; };
   function setFps(map) { let n = 0; for (const f of state.files) { const m = map.get(f.id); if (m) { f.fp = m.fp; f.fpSig = m.sig; n++; } } if (n) touch(); }
   function applySync(fid, rec) {
     const f = state.files.find((x) => x.id === fid); if (!f) return false; let ch = false;
@@ -466,7 +467,7 @@ function createStore(dataDir) {
 
   try { splitVolumes(); } catch {}
   try { if (cleanTitles()) touch(); } catch {}
-  return { syncFiles, setFps, applySync, addAdhoc, keepAdhoc, pruneTemp, removeAdhoc, fileById, setFilePages, setFileProgress, setFileMarks, setFileBookmarks, scan, updateWork, mergeWorks, detachFile, moveFile, deleteWork, removeFolder, applyCandidate, fillEmpty, replaceBookstore, clearRecheck, markSkip, classifyAll, confirmClass, filesOfWork, snapshot, raw, restore, flush, workById };
+  return { syncFiles, workOf, setFps, applySync, addAdhoc, keepAdhoc, pruneTemp, removeAdhoc, fileById, setFilePages, setFileProgress, setFileMarks, setFileBookmarks, scan, updateWork, mergeWorks, detachFile, moveFile, deleteWork, removeFolder, applyCandidate, fillEmpty, replaceBookstore, clearRecheck, markSkip, classifyAll, confirmClass, filesOfWork, snapshot, raw, restore, flush, workById };
 }
 
 module.exports = { createStore };

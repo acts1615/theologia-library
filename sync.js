@@ -8,7 +8,22 @@ const crypto = require('crypto');
 
 const CH = 65536;
 const DAY = 86400000;
-const fileName = (name) => `theologia-읽기기록-${String(name || '').replace(/[\\/:*?"<>|]/g, '_').trim() || '나'}.json`;
+const MARK = /<!--\s*theologia-sync:v1\s*\n([\s\S]*?)\n-->/;
+const ymd = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`; };
+// 파일 하나(md): 위쪽은 사람이 읽는 목록(자동으로 다시 씀), 맨 아래 주석 안에 앱이 읽는 데이터가 들어 있다.
+function render(books) {
+  const rows = Object.values(books).filter((r) => r.lastReadAt || (r.bm && r.bm.length));
+  rows.sort((a, b) => (b.lastReadAt || '').localeCompare(a.lastReadAt || ''));
+  let t = '# 읽기 기록\n\n> Theologia Library가 자동으로 쓰는 파일입니다. 위의 목록은 보기용이라 고쳐도 반영되지 않고, 맨 아래 데이터 블록(<!-- … -->)은 지우거나 고치지 마세요.\n\n';
+  for (const r of rows) {
+    const total = r.pages ? `/${r.pages}` : '';
+    t += `## ${String(r.title || '(제목 모름)').replace(/\s+/g, ' ')}\n- 읽던 쪽: ${r.lastPage || 0}${total}쪽${r.lastReadAt ? ' (' + ymd(r.lastReadAt) + ')' : ''}\n`;
+    if (r.bm && r.bm.length) t += `- 책갈피: ${r.bm.map((b) => b.page + '쪽').join(', ')}\n`;
+    t += '\n';
+  }
+  const data = JSON.stringify({ v: 1, updatedAt: new Date().toISOString(), books }).replace(/--/g, '-\\u002d');
+  return t + '<!-- theologia-sync:v1\n' + data + '\n-->\n';
+}
 
 async function fingerprint(file, size) {
   const fh = await fsp.open(file, 'r');
@@ -25,7 +40,7 @@ async function fingerprint(file, size) {
 function mergeRec(a, b) {
   a = a || {}; b = b || {};
   const newer = (b.lastReadAt || '') > (a.lastReadAt || '') ? b : a;
-  const out = { lastPage: newer.lastPage || 0, lastReadAt: newer.lastReadAt || null, pages: Math.max(a.pages || 0, b.pages || 0) };
+  const out = { title: b.title || a.title || '', lastPage: newer.lastPage || 0, lastReadAt: newer.lastReadAt || null, pages: Math.max(a.pages || 0, b.pages || 0) };
   const ev = new Map();
   const put = (page, at, on) => { const cur = ev.get(page); if (!cur || at > cur.at || (at === cur.at && on)) ev.set(page, { at, on }); };
   for (const r of [a, b]) {
@@ -39,7 +54,7 @@ function mergeRec(a, b) {
 }
 const empty = (r) => !r || (!r.lastReadAt && !(r.bm && r.bm.length) && !Object.keys(r.del || {}).length);
 
-function createSync({ store, getDir, getName }) {
+function createSync({ store, getFile }) {
   let running = false, last = null, timer = null, poke_ = null;
 
   async function ensureFps() {
@@ -59,32 +74,33 @@ function createSync({ store, getDir, getName }) {
 
   async function run() {
     if (running) return last;
-    const dir = getDir(); if (!dir) return (last = { ok: false, reason: '동기화 폴더를 정하지 않았습니다.', at: new Date().toISOString() });
+    const file = getFile(); if (!file) return (last = { ok: false, reason: '읽기 기록 파일을 정하지 않았습니다.', at: new Date().toISOString() });
     running = true;
     try {
-      await fsp.mkdir(dir, { recursive: true });
-      const file = path.join(dir, fileName(getName()));
-      let remote = { v: 1, books: {} };
-      try { const j = JSON.parse(await fsp.readFile(file, 'utf8')); if (j && typeof j.books === 'object') remote = j; }
-      catch (e) { if (e.code !== 'ENOENT') throw new Error('동기화 파일을 읽지 못했습니다. 건드리지 않고 멈춥니다. (' + e.message + ')'); }
+      let remote = { books: {} };
+      try {
+        const text = await fsp.readFile(file, 'utf8'); const mk = MARK.exec(text);
+        if (mk) { const j = JSON.parse(mk[1]); if (j && typeof j.books === 'object') remote = j; else throw new Error('데이터 블록이 올바르지 않습니다.'); }
+        else if (text.trim()) throw new Error('읽기 기록 파일이 아닌 내용이 들어 있어 건드리지 않습니다. 빈 파일이나 새 파일을 고르세요.');
+      } catch (e) { if (e.code !== 'ENOENT') throw new Error('읽기 기록 파일을 읽지 못했습니다. 건드리지 않고 멈춥니다. (' + e.message + ')'); }
       await ensureFps();
       const local = new Map();
       for (const f of store.syncFiles()) if (f.fp && !local.has(f.fp)) local.set(f.fp, f); else if (f.fp && local.get(f.fp).missing && !f.missing) local.set(f.fp, f);
       const books = remote.books; const before = JSON.stringify(books);
       let pulled = 0, pushed = 0;
       for (const [fp, f] of local) {
-        const mine = { lastPage: f.lastPage || 0, lastReadAt: f.lastReadAt || null, pages: f.pages || 0, bm: (f.bookmarks || []).map((b) => ({ page: b.page, at: b.at })), del: f.bmDel || {} };
+        const mine = { title: (store.workOf ? (store.workOf(f.id) || {}).title : '') || '', lastPage: f.lastPage || 0, lastReadAt: f.lastReadAt || null, pages: f.pages || 0, bm: (f.bookmarks || []).map((b) => ({ page: b.page, at: b.at })), del: f.bmDel || {} };
         if (empty(mine) && empty(books[fp])) continue;
         const merged = mergeRec(mine, books[fp]);
         if (store.applySync(f.id, merged)) pulled++;
         books[fp] = merged;
       }
       const after = JSON.stringify(books);
-      if (after !== before) {
-        remote.v = 1; remote.updatedAt = new Date().toISOString(); remote.books = books;
-        const tmp = file + '.tmp'; await fsp.writeFile(tmp, JSON.stringify(remote)); await fsp.rename(tmp, file); pushed = 1;
+      if (after !== before || !fs.existsSync(file)) {
+        remote.books = books;
+        const tmp = file + '.tmp'; await fsp.writeFile(tmp, render(books)); await fsp.rename(tmp, file); pushed = 1;
       }
-      return (last = { ok: true, at: new Date().toISOString(), pulled, pushed: !!pushed, books: Object.keys(books).length, file: path.basename(file) });
+      return (last = { ok: true, at: new Date().toISOString(), pulled, pushed: !!pushed, books: Object.keys(books).length, file });
     } catch (e) { return (last = { ok: false, reason: String(e.message || e), at: new Date().toISOString() }); }
     finally { running = false; }
   }
@@ -92,9 +108,9 @@ function createSync({ store, getDir, getName }) {
   return {
     run,
     status: () => last || { ok: null },
-    poke() { clearTimeout(poke_); poke_ = setTimeout(() => { if (getDir()) run(); }, 15000); },
-    start() { if (timer) return; setTimeout(() => { if (getDir()) run(); }, 8000); timer = setInterval(() => { if (getDir()) run(); }, 60000); if (timer.unref) timer.unref(); },
+    poke() { clearTimeout(poke_); poke_ = setTimeout(() => { if (getFile()) run(); }, 15000); },
+    start() { if (timer) return; setTimeout(() => { if (getFile()) run(); }, 8000); timer = setInterval(() => { if (getFile()) run(); }, 60000); if (timer.unref) timer.unref(); },
     stop() { clearInterval(timer); timer = null; clearTimeout(poke_); },
   };
 }
-module.exports = { createSync, mergeRec, fingerprint, fileName };
+module.exports = { createSync, mergeRec, fingerprint, render };

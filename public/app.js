@@ -571,9 +571,9 @@ ${fillStatsHtml()}
     <div class="field" style="grid-template-columns:110px 1fr auto"><label>저장 폴더</label><input id="k-notes" type="text" value="${esc(S.settings.notesDir || '')}" placeholder="비워 두면 처음 노트를 쓸 때 고릅니다">${window.theologiaDesktop && window.theologiaDesktop.selectFolder ? '<button class="btn sm" id="k-notes-pick" type="button">고르기…</button>' : ''}</div>
     <p class="help" style="margin:2px 0 0 120px">노트를 일반 글 파일(md)로 저장하는 기본 폴더입니다. 폴더를 바꾸면 기존 노트는 옮겨지지 않으니 파일을 직접 옮겨 주세요.</p>
     <h5 style="margin:18px 0 6px">읽기 기록 동기화</h5>
-    <div class="field" style="grid-template-columns:110px 1fr auto"><label>동기화 폴더</label><input id="k-sync" type="text" value="${esc(S.settings.syncDir || '')}" placeholder="드롭박스·구글 드라이브 안의 폴더">${window.theologiaDesktop && window.theologiaDesktop.selectFolder ? '<button class="btn sm" id="k-sync-pick" type="button">찾아보기…</button>' : '<span></span>'}</div>
-    <div class="field" style="grid-template-columns:110px 1fr auto"><label>내 이름</label><input id="k-sync-name" type="text" value="${esc(S.settings.syncName || '')}" placeholder="예: 석 (컴퓨터마다 같게)"><button class="btn sm" id="k-sync-run" type="button">지금 동기화</button></div>
-    <p class="help" style="margin:2px 0 0 120px" id="k-sync-msg">읽던 쪽과 책갈피만 이 폴더의 ‘내 이름’ 파일 하나에 모읍니다. 컴퓨터마다 같은 폴더와 같은 이름을 쓰면 같은 책(파일 내용이 같은 책)끼리 이어집니다. 책 파일은 옮기지 않고, 이름을 다르게 하면 사람마다 기록이 따로입니다.</p>
+    <div class="field" style="grid-template-columns:110px 1fr auto"><label>기록 파일</label><input id="k-sync" type="text" value="${esc(S.settings.syncFile || '')}" placeholder="드롭박스·구글 드라이브 안의 읽기기록.md">${window.theologiaDesktop && window.theologiaDesktop.selectSyncFile ? '<span style="display:flex;gap:6px"><button class="btn sm" id="k-sync-pick" type="button">파일 고르기…</button><button class="btn sm" id="k-sync-new" type="button">새로 만들기…</button></span>' : '<span></span>'}</div>
+    <div class="field" style="grid-template-columns:110px 1fr auto"><label></label><span></span><button class="btn sm" id="k-sync-run" type="button">지금 동기화</button></div>
+    <p class="help" style="margin:2px 0 0 120px" id="k-sync-msg">읽던 쪽과 책갈피를 이 md 파일 하나에 모읍니다. 파일은 드롭박스나 구글 드라이브처럼 두 컴퓨터가 함께 보는 폴더에 두고, 컴퓨터마다 같은 파일을 고르세요. 책 파일은 어디에 있어도 되고, 파일 내용이 같은 책끼리 이어집니다. 사람마다 다른 파일을 쓰면 기록이 따로입니다.</p>
     <h5 style="margin:18px 0 6px">백업과 되돌리기</h5>
     <p class="help">분류·메모·읽은 위치 같은 서재 기록을 파일 하나로 저장합니다. 책 파일(PDF·EPUB)은 들어 있지 않고, API 키도 담기지 않습니다. 다른 컴퓨터로 옮길 때도 이 파일을 쓰면 됩니다.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><a class="btn sm" id="bk-export" href="/api/backup/export" download>백업 파일 만들기</a><button class="btn sm" id="bk-import" type="button">백업에서 되돌리기…</button><input type="file" id="bk-file" accept=".json,application/json" hidden></div>
@@ -587,8 +587,7 @@ ${fillStatsHtml()}
       const ix = m.querySelector('#k-index').value.trim(); const indexChanged = ix !== (S.settings.searchIndex || '');
       if (indexChanged) body.SEARCH_INDEX_PATH = ix;
       const nd = m.querySelector('#k-notes').value.trim(); if (nd !== (S.settings.notesDir || '')) body.NOTES_DIR = nd;
-      const sd = m.querySelector('#k-sync').value.trim(); if (sd !== (S.settings.syncDir || '')) body.SYNC_DIR = sd;
-      const sn = m.querySelector('#k-sync-name').value.trim(); if (sn !== (S.settings.syncName || '')) body.SYNC_NAME = sn;
+      const sf = m.querySelector('#k-sync').value.trim(); if (sf !== (S.settings.syncFile || '')) body.SYNC_FILE = sf;
       if (!Object.keys(body).length) return false;
       try { S.settings = await api('/api/settings', 'PUT', body); toast('저장했습니다.'); if (indexChanged) { try { await api('/api/search/reload', 'POST', {}); } catch {} loadSearchStatus(); } if (body.KAKAO_REST_API_KEY) setTimeout(() => autoFillAll(), 300); } catch (e) { toast(e.message, true); return true; }
     } }], (m) => { ixMount(m); const tb = m.querySelector('#y24-test'); if (tb) tb.addEventListener('click', async () => { const out = m.querySelector('#y24-res'); out.textContent = '확인하는 중…'; try { const r = await api('/api/yes24/test', 'POST', { key: m.querySelector('#k-yes24').value }); out.textContent = (r.ok ? '✔ ' : '✖ ') + r.message; out.style.color = r.ok ? '#3d7a3d' : 'var(--danger)'; } catch (e) { out.textContent = '✖ ' + e.message; out.style.color = 'var(--danger)'; } }); });
@@ -696,14 +695,14 @@ async function openNote(name, workId) {
   mm.querySelector('.modal').classList.add('note-modal'); ntRender(info);
 }
 document.addEventListener('click', async (e) => {
-  if (e.target.closest('#k-sync-pick')) { const r = await window.theologiaDesktop.selectFolder('동기화 폴더 선택'); if (r && !r.canceled) $('#k-sync').value = r.folder; return; }
+  if (e.target.closest('#k-sync-pick') || e.target.closest('#k-sync-new')) { const r = await window.theologiaDesktop.selectSyncFile(e.target.closest('#k-sync-new') ? 'new' : 'open'); if (r && !r.canceled) $('#k-sync').value = r.file; return; }
   if (e.target.closest('#k-sync-run')) {
-    const msg = $('#k-sync-msg'); const sd = $('#k-sync').value.trim(), sn = $('#k-sync-name').value.trim();
+    const msg = $('#k-sync-msg'); const sf = $('#k-sync').value.trim();
     try {
-      if (sd !== (S.settings.syncDir || '') || sn !== (S.settings.syncName || '')) S.settings = await api('/api/settings', 'PUT', { SYNC_DIR: sd, SYNC_NAME: sn });
+      if (sf !== (S.settings.syncFile || '')) S.settings = await api('/api/settings', 'PUT', { SYNC_FILE: sf });
       msg.textContent = '동기화하는 중…'; const r = await api('/api/sync/run', 'POST', {}); const o = r.sync || {};
       if (r.library) { setLib(r.library); renderAll(); }
-      msg.textContent = o.ok ? `동기화했습니다. 기록이 있는 책 ${o.books}권 · 이 컴퓨터에 새로 반영 ${o.pulled}권 · 파일 ${o.file}` : ('동기화하지 못했습니다. ' + (o.reason || ''));
+      msg.textContent = o.ok ? `동기화했습니다. 기록이 있는 책 ${o.books}권 · 이 컴퓨터에 새로 반영 ${o.pulled}권` : ('동기화하지 못했습니다. ' + (o.reason || ''));
     } catch (err) { msg.textContent = '동기화하지 못했습니다. ' + err.message; }
     return;
   }

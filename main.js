@@ -81,6 +81,16 @@ ipcMain.handle('theologia:select-folder', async (event, title) => {
   const r = await dialog.showOpenDialog(win, { title: typeof title === 'string' && title ? title.slice(0, 60) : '폴더 선택', properties: ['openDirectory', 'createDirectory'] });
   return r.canceled || !r.filePaths[0] ? { canceled: true, folder: '' } : { canceled: false, folder: r.filePaths[0] };
 });
+// 읽기 기록 파일(md) 고르기: 'open' = 있는 파일 선택, 'new' = 새 파일 이름 정하기
+ipcMain.handle('theologia:select-sync-file', async (event, mode) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const filters = [{ name: '읽기 기록(md)', extensions: ['md'] }];
+  const r = mode === 'new'
+    ? await dialog.showSaveDialog(win, { title: '읽기 기록 파일 만들기 (드롭박스·구글 드라이브 안에 두세요)', defaultPath: '읽기기록.md', filters })
+    : await dialog.showOpenDialog(win, { title: '읽기 기록 파일 고르기', properties: ['openFile'], filters });
+  const p = mode === 'new' ? r.filePath : (r.filePaths || [])[0];
+  return r.canceled || !p ? { canceled: true, file: '' } : { canceled: false, file: /\.md$/i.test(p) ? p : p + '.md' };
+});
 ipcMain.handle('theologia:scan-folder', async (_event, folder) => {
   if (typeof folder !== 'string' || !folder) return { ok: false, files: [] };
   try {

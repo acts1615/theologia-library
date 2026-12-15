@@ -42,16 +42,17 @@ async function yes24Test(key) {
 // 서점 API 키: data/settings.json (exe 옆 settings.json 도 읽음)
 function createSettings(dataDir, extraDirs = []) {
   const file = path.join(dataDir, 'settings.json');
-  const KEYS = ['KAKAO_REST_API_KEY', 'YES24_API_KEY', 'SEARCH_INDEX_PATH', 'NL_CERT_KEY', 'NOTES_DIR', 'SYNC_DIR', 'SYNC_NAME'];
+  const KEYS = ['KAKAO_REST_API_KEY', 'YES24_API_KEY', 'SEARCH_INDEX_PATH', 'NL_CERT_KEY', 'NOTES_DIR', 'SYNC_FILE'];
   const apply = (obj) => { for (const k of KEYS) if (obj && typeof obj[k] === 'string' && obj[k].trim()) process.env[k] = obj[k].trim(); };
   for (const d of [...extraDirs, dataDir]) { try { apply(JSON.parse(fs.readFileSync(path.join(d, 'settings.json'), 'utf8'))); } catch {} }
   return {
-    status: () => ({ dataDir, build: (() => { try { return require('./build.json').build; } catch { return ''; } })(), version: versionOf((() => { try { return require('./build.json').seq; } catch { return 0; } })()), kakao: !!process.env.KAKAO_REST_API_KEY, yes24: !!process.env.YES24_API_KEY, nl: !!process.env.NL_CERT_KEY, searchIndex: process.env.SEARCH_INDEX_PATH || '', notesDir: process.env.NOTES_DIR || '', syncDir: process.env.SYNC_DIR || '', syncName: process.env.SYNC_NAME || '' }),
+    status: () => ({ dataDir, build: (() => { try { return require('./build.json').build; } catch { return ''; } })(), version: versionOf((() => { try { return require('./build.json').seq; } catch { return 0; } })()), kakao: !!process.env.KAKAO_REST_API_KEY, yes24: !!process.env.YES24_API_KEY, nl: !!process.env.NL_CERT_KEY, searchIndex: process.env.SEARCH_INDEX_PATH || '', notesDir: process.env.NOTES_DIR || '', syncFile: process.env.SYNC_FILE || '' }),
     save(input) {
       let cur = {}; try { cur = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
       for (const k of KEYS) if (typeof input[k] === 'string') {
         const v = input[k].trim();
-        if (v && (k === 'NOTES_DIR' || k === 'SYNC_DIR')) { try { fs.mkdirSync(v, { recursive: true }); if (!fs.statSync(v).isDirectory()) throw new Error('x'); } catch { throw new Error('폴더를 만들거나 열 수 없습니다. 경로를 확인해 주세요.'); } }
+        if (v && (k === 'NOTES_DIR')) { try { fs.mkdirSync(v, { recursive: true }); if (!fs.statSync(v).isDirectory()) throw new Error('x'); } catch { throw new Error('폴더를 만들거나 열 수 없습니다. 경로를 확인해 주세요.'); } }
+        if (v && k === 'SYNC_FILE') { try { if (!/\.md$/i.test(v)) throw new Error('md'); const d = path.dirname(v); if (!fs.statSync(d).isDirectory()) throw new Error('d'); if (fs.existsSync(v) && !fs.statSync(v).isFile()) throw new Error('f'); } catch { throw new Error('읽기 기록 파일은 .md 파일이어야 하고, 그 파일이 들어 있는 폴더가 있어야 합니다.'); } }
         if (v) { cur[k] = v; process.env[k] = v; } else { delete cur[k]; delete process.env[k]; }
       }
       fs.writeFileSync(file, JSON.stringify(cur, null, 2));
@@ -81,7 +82,7 @@ function createServer({ publicDir, dataDir, settingsDirs = [], restart = null })
   try { const n = fillMagazines(); if (n) console.log('월간지 정보 채움:', n); } catch (e) { console.error('magazine fill failed', e.message); }
   const settings = createSettings(dataDir, settingsDirs);
   const notes = createNotes(() => process.env.NOTES_DIR);
-  const sync = require('./sync').createSync({ store, getDir: () => process.env.SYNC_DIR, getName: () => process.env.SYNC_NAME });
+  const sync = require('./sync').createSync({ store, getFile: () => process.env.SYNC_FILE });
   sync.start();
   const cur = (() => { try { const b = require('./build.json'); return { seq: Number(b.seq) || 0, version: versionOf(b.seq) }; } catch { return { seq: 0, version: versionOf(0) }; } })();
   const updater = createUpdater({ dataDir, current: cur, restart });

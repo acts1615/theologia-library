@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('theologiaDesktop', {
   selectPdfFolder: () => ipcRenderer.invoke('theologia:select-pdf-folder'),
   // 폴더만 고르기(노트 폴더용) → { canceled, folder }
   selectFolder: (title) => ipcRenderer.invoke('theologia:select-folder', title),
+  // 읽기 기록 파일 고르기('open') / 새로 만들기('new') → { canceled, file }
+  selectSyncFile: (mode) => ipcRenderer.invoke('theologia:select-sync-file', mode),
   // 이미 연결한 폴더를 다시 스캔 → { ok, files } (폴더를 읽을 수 없으면 ok:false)
   scanFolder: (folder) => ipcRenderer.invoke('theologia:scan-folder', folder),
   // PDF를 기본 PDF 뷰어로 열기 → { ok }
