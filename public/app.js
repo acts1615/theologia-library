@@ -103,7 +103,7 @@ document.addEventListener('click', (e) => {
   if (t.closest('[data-act=tn]')) return;
   const inside = t.closest('.tn-menu,.tn-panel'); const a = t.closest('[data-act]');
   if (inside && !a) return;
-  if (inside && a && /^(rescan|rm-folder)$/.test(a.dataset.act)) return;
+  if (inside && a && /^(rescan|rm-folder|rescan-all|fill-run|fill-stop|sync-pick|sync-new|sync-run)$/.test(a.dataset.act)) return;
   S.tn = ''; setTimeout(renderSide, 0);
 }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.tn) { S.tn = ''; renderSide(); } });
@@ -208,8 +208,19 @@ function renderSide() {
   const lowBtn = low ? menuNav('lowclass', '분류 확인 필요', low, true) : '';
   const theoNames = new Set(catTheo.map((x) => x[0])), genNames = new Set(catGen.map((x) => x[0]));
   const grid = (t) => `<div class="tn-bk"><b>${t === 'old' ? '구약 39권' : '신약 27권'}</b><div class="tn-grid">${(S.ref.bibleBooks || []).filter((b) => b.testament === t).map((b) => { const n = bcount.get(b.name) || 0; return `<button class="tn-chip ${S.bible === b.name ? 'on' : ''} ${n ? '' : 'zero'}" data-act="bbook" data-v="${esc(b.name)}" title="${esc(b.name)} · ${num(n)}권">${esc(b.name)}</button>`; }).join('')}</div></div>`;
-  const stat = (S.settings.kakao || fillStats().ok) ? `<div class="tn-col"><h6>서점 정보</h6><div style="padding:2px 4px 6px">${fillStatsHtml()}</div>${fillJobHtml()}${menuNav('unmatched', '서점 정보 없음', fillStats().miss + fillStats().wait)}${fillStats().cand ? menuNav('fillcand', '서점 후보 확인', fillStats().cand) : ''}</div>` : '';
-  const panel = S.tn === 'conn' ? `<div class="tn-panel"><div class="tn-col"><h6>서재 폴더 ${S.lib.folders.length}개</h6>${folders || '<div class="tn-empty">아직 연결된 폴더가 없습니다.</div>'}<div style="margin-top:8px"><button class="btn primary sm" data-act="add-folder">＋ 폴더 연결</button></div></div>${stat}</div>` : '';
+  const hasKey = !!S.settings.kakao;
+  const colHead = (t, extra) => `<h6>${t}${extra ? ` <b>${extra}</b>` : ''}</h6>`;
+  const folderCol = `<div class="tn-col">${colHead('서재 폴더', S.lib.folders.length + '개')}<div class="tn-fl">${folders || '<div class="tn-empty">아직 연결된 폴더가 없습니다.</div>'}</div><div class="tn-btns"><button class="btn primary sm" data-act="add-folder">＋ 추가</button>${S.lib.folders.length ? '<button class="btn sm" data-act="rescan-all">전체 다시 스캔</button>' : ''}</div></div>`;
+  const fs_ = fillStats();
+  const fillCol = `<div class="tn-col">${colHead('서점 정보')}${hasKey || fs_.ok ? `<div style="padding:0 2px 4px">${fillStatsHtml()}</div>${fillJobHtml()}${menuNav('unmatched', '서점 정보 없음', fs_.miss + fs_.wait, true)}${fs_.cand ? menuNav('fillcand', '서점 후보 확인', fs_.cand) : ''}` : '<div class="tn-empty">서점 키를 넣으면 제목·저자·표지를 자동으로 채웁니다.</div>'}<div class="tn-btns">${hasKey ? '<button class="btn primary sm" data-act="fill-run">정보 채우기</button>' : '<button class="btn sm" data-act="api-manage">키 넣기</button>'}</div></div>`;
+  const si = S.syncInfo || {}; const sf = S.settings.syncFile || '';
+  const when = si.at ? new Date(si.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  const stLine = !sf ? '<span class="tn-dot"></span>설정 대기' : si.ok === true ? `<span class="tn-dot ok"></span>동기화됨 · ${esc(when)}` : si.ok === false ? `<span class="tn-dot bad"></span>${esc(si.reason || '동기화하지 못했습니다.')}` : '<span class="tn-dot"></span>아직 동기화 전';
+  const canPick = !!(window.theologiaDesktop && window.theologiaDesktop.selectSyncFile);
+  const syncCol = `<div class="tn-col">${colHead('기기 간 동기화')}<div class="tn-sub">읽던 페이지 · 책갈피</div><div class="tn-file" title="${esc(sf)}">${sf ? esc(base(sf)) : '기록 파일을 고르세요 (.md)'}</div><div class="tn-st">${stLine}</div><div class="tn-btns">${canPick ? '<button class="btn sm" data-act="sync-pick">파일 고르기</button><button class="btn sm" data-act="sync-new">새로 만들기</button>' : ''}<button class="btn primary sm" data-act="sync-run" ${sf ? '' : 'disabled'}>지금 동기화</button></div></div>`;
+  const apiRow = (n, ok) => `<div class="tn-api"><span>${n}</span><i class="${ok ? 'ok' : ''}">${ok ? '설정됨' : '없음'}</i><button class="btn sm" data-act="api-manage">관리</button></div>`;
+  const apiCol = `<div class="tn-col">${colHead('서지 정보 API')}${apiRow('카카오', S.settings.kakao)}${apiRow('예스24', S.settings.yes24)}${apiRow('국립중앙도서관', S.settings.nl)}</div>`;
+  const panel = S.tn === 'conn' ? `<div class="tn-panel">${folderCol}${fillCol}${syncCol}${apiCol}</div>` : '';
   tb.innerHTML = `
     <button class="tn-pill${on(isHome)}" data-act="go-home" title="첫 화면으로">⌂ 서재</button>
     ${cnt.review ? `<button class="tn-pill warnp${on(S.nav === 'review' && !S.category)}" data-act="nav" data-v="review" title="확인이 필요한 책">⚠ 확인 필요 ${num(cnt.review)}</button>` : ''}
@@ -850,7 +861,12 @@ document.addEventListener('click', async (e) => {
   if (act === 'check') { e.stopPropagation(); v && (t.checked ? S.checked.add(v) : S.checked.delete(v)); renderList(); return; }
   switch (act) {
     case 'side-toggle': setSide(!S.sideOff); break;
-    case 'tn': S.tn = S.tn === v ? '' : v; renderSide(); break;
+    case 'tn': S.tn = S.tn === v ? '' : v; renderSide(); if (S.tn === 'conn') { try { S.settings = await api('/api/settings'); S.syncInfo = await api('/api/sync/status'); } catch (x) {} renderSide(); } break;
+    case 'rescan-all': refreshAll(); break;
+    case 'fill-run': autoFillAll(true); break;
+    case 'api-manage': settingsModal(); break;
+    case 'sync-pick': case 'sync-new': { try { const r = await window.theologiaDesktop.selectSyncFile(act === 'sync-new' ? 'new' : 'open'); if (r && !r.canceled) { S.settings = await api('/api/settings', 'PUT', { SYNC_FILE: r.file }); S.syncInfo = await api('/api/sync/run', 'POST', {}).then((o) => { if (o.library) { setLib(o.library); renderAll(); } return o.sync || {}; }); } } catch (x) { toast(x.message, true); } renderSide(); break; }
+    case 'sync-run': { try { const o = await api('/api/sync/run', 'POST', {}); if (o.library) { setLib(o.library); renderAll(); } S.syncInfo = o.sync || {}; } catch (x) { toast(x.message, true); } renderSide(); break; }
     case 'log-day': LG.sel = v; drawLog(); break;
     case 'log-month': { const t = new Date(); if (v === '0') { LG.month = new Date(t.getFullYear(), t.getMonth(), 1); LG.sel = ymd(t); } else LG.month = new Date(LG.month.getFullYear(), LG.month.getMonth() + Number(v), 1); drawLog(); break; }
     case 'quote-next': Q.k++; drawQuote(); break;
