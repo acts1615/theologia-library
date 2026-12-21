@@ -548,3 +548,20 @@ body.nav-top .upd{display:flex;bottom:24px}
 .tb-f{display:flex;align-items:center;gap:8px;margin-top:12px}.tb-f span{flex:1;font-size:12.5px;color:var(--muted)}
 .tb-f button{border:1px solid var(--line-strong);background:#fff;border-radius:8px;padding:6px 14px}.tb-f button.primary{background:var(--olive);border-color:var(--olive);color:#fff}
 .tour-bubble.center .tb-f{justify-content:flex-end}
+
+/* 쪽 미리보기(사이드바 '쪽' 탭)와 카드형 쪽 보기 */
+.tp-tabs button{font-size:12.5px;padding:0 2px}
+.pg-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px 12px}
+.pg-i{position:relative;border:1px solid #d9d9cf;background:#fff;border-radius:8px;padding:6px 6px 4px;cursor:pointer;font:inherit;display:flex;flex-direction:column;align-items:center;gap:3px}
+.pg-i:hover{border-color:var(--copper,#bd7d53)}
+.pg-i.cur{border-color:var(--copper,#bd7d53);box-shadow:0 0 0 2px #bd7d5359}
+.pg-c{width:100%;background:#eeeee6;border-radius:3px;overflow:hidden;display:block}
+.pg-c canvas{width:100%;height:auto;display:block}
+.pg-n{font-size:12px;color:#5c5c52}
+.pg-bm{position:absolute;top:2px;right:6px;font-style:normal;color:var(--copper,#bd7d53);font-size:15px;text-shadow:0 0 3px #fff}
+.pg-hl{position:absolute;top:8px;left:8px;width:10px;height:10px;border-radius:50%;background:#f2c94c;box-shadow:0 0 0 2px #fff}
+.r-grid{position:absolute;inset:0;z-index:25;overflow:auto;background:var(--paper,#f6f6f1)}
+.gd-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:14px;padding:10px 18px;background:var(--paper,#f6f6f1);border-bottom:1px solid #e4e4da}
+.gd-sub{flex:1;font-size:12.5px;color:#7a7a6e}
+.gd-f{display:flex;gap:4px}.gd-f button{border:1px solid #d9d9cf;background:#fff;border-radius:8px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}.gd-f button.on{background:var(--olive-pale,#e6e9dd);border-color:var(--olive,#5b6b3a);font-weight:600}.gd-f button span{color:var(--copper,#bd7d53);font-weight:600}
+.pg-big{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;padding:16px 18px}
